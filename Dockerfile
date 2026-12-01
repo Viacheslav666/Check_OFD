@@ -4,12 +4,14 @@ WORKDIR /src
 COPY pom.xml .
 COPY contract/pom.xml contract/pom.xml
 COPY agent/pom.xml agent/pom.xml
+COPY agent-ui/pom.xml agent-ui/pom.xml
 COPY server/pom.xml server/pom.xml
 COPY client/pom.xml client/pom.xml
 # Центральное приложение (сервер). Клиент JavaFX в образ не входит.
 RUN mvn -pl server -am -B -q dependency:go-offline -DskipTests || true
 COPY contract contract
 COPY agent agent
+COPY agent-ui agent-ui
 COPY server server
 COPY client client
 RUN mvn -pl server -am -B -DskipTests package
