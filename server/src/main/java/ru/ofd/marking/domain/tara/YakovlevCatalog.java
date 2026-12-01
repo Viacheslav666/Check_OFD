@@ -24,21 +24,38 @@ public final class YakovlevCatalog {
     }
 
     /**
-     * Базовый набор из раздела 7.4 ТЗ v2.1. Полный список точных имён из {@code analyze_tara.py}
-     * в репозиторий не входил — его дополняют в справочнике правил.
+     * Имена разлива из {@code analyze_tara.py} (эталон 2127 / 185 / 207).
+     * Точное имя, шаблон «сорт N» и три имени, которые всегда идут в литрах.
+     * «пиво жигулевское»: 1 шт. — фасовка, дробное или от 2 — разлив.
+     * «пиво старый мельн» в эталоне всегда разлив (шаблон проверяется раньше двойного имени).
      */
+    public static final String TAP_REGEX =
+            "^(самарское|стаут|фв светлое|вакано1881|венское|квас|мюнхен|бархат|пятнич) [0-9]+$";
+
     public static List<DraftRule> draftRules() {
         return List.of(
                 new DraftRule("DRAFT_IF_QTY_NOT_ONE", "пиво жигулевское", 10, true),
-                new DraftRule("DRAFT_CONTAINS", "бочонок", 20, true),
-                new DraftRule("DRAFT_CONTAINS", "пиво старый мельн", 21, true),
-                new DraftRule("DRAFT_CONTAINS", "пасека", 22, true),
-                new DraftRule("DRAFT_CONTAINS", "шихан", 23, true),
-                new DraftRule("DRAFT_REGEX", "венское [0-9]+", 30, true),
-                new DraftRule("DRAFT_REGEX", "стаут [0-9]+", 31, true),
-                new DraftRule("DRAFT_CONTAINS", "жигулевское", 40, true),
+                exact("бочонок", 20),
+                exact("пиво старый мельн", 21),
+                exact("пасека", 22),
+                exact("шихан", 23),
+                exact("витязь", 24),
+                exact("немецкое", 25),
+                exact("чешское", 26),
+                exact("чешское б", 27),
+                exact("мягк солод", 28),
+                exact("мельн на реке", 29),
+                exact("пражское", 30),
+                exact("жигулевское", 31),
+                new DraftRule("DRAFT_REGEX", TAP_REGEX, 40, true),
                 new DraftRule("PACKAGED_IF_QTY_ONE", "пиво ", 50, true),
-                new DraftRule("PACKAGED_IF_QTY_ONE", "балтика", 51, true));
+                new DraftRule("PACKAGED_IF_QTY_ONE", "пив ", 51, true),
+                new DraftRule("PACKAGED_IF_QTY_ONE", "пив.", 52, true),
+                new DraftRule("PACKAGED_IF_QTY_ONE", "балтика", 53, true));
+    }
+
+    private static DraftRule exact(String name, int priority) {
+        return new DraftRule("DRAFT_EXACT", name, priority, true);
     }
 
     private static VolumeRule rule(String name, String price, String liters) {

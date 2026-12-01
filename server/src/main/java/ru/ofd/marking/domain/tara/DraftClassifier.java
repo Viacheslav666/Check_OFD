@@ -1,6 +1,7 @@
 package ru.ofd.marking.domain.tara;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -51,7 +52,7 @@ public final class DraftClassifier {
                     return true;
                 }
                 case "DRAFT_IF_QTY_NOT_ONE" -> {
-                    return !one;
+                    return litersNotBottle(qty);
                 }
                 case "PACKAGED_IF_QTY_ONE" -> {
                     if (one) {
@@ -68,9 +69,16 @@ public final class DraftClassifier {
     private static boolean matches(Compiled rule, String name) {
         return switch (rule.kind) {
             case "DRAFT_EXACT" -> name.equals(rule.pattern);
-            case "DRAFT_REGEX" -> rule.regex != null && rule.regex.matcher(name).find();
+            case "DRAFT_REGEX" -> rule.regex != null && rule.regex.matcher(name).matches();
             default -> name.contains(rule.pattern);
         };
+    }
+
+    /** Как в analyze_tara.py: дробное количество или от 2 — разлив, ровно 1 — бутылка. */
+    private static boolean litersNotBottle(BigDecimal qty) {
+        BigDecimal nearest = qty.setScale(0, RoundingMode.HALF_UP);
+        boolean fractional = qty.subtract(nearest).abs().compareTo(new BigDecimal("0.000001")) > 0;
+        return fractional || qty.compareTo(new BigDecimal("2")) >= 0;
     }
 
     private record Compiled(String kind, String pattern, Pattern regex) {

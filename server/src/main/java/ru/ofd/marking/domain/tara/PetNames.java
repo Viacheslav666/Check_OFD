@@ -9,13 +9,10 @@ public final class PetNames {
         if (normalizedName == null || normalizedName.isBlank()) {
             return false;
         }
-        if (normalizedName.contains("снек")) {
-            return false;
-        }
         if (normalizedName.equals("пакет") || normalizedName.startsWith("пакет ")
-                || normalizedName.contains(" пакет")) {
+                || normalizedName.startsWith("тара для снек")) {
             return false;
         }
-        return normalizedName.contains("пэт");
+        return normalizedName.startsWith("пэт бут") || normalizedName.startsWith("пэт ");
     }
 }

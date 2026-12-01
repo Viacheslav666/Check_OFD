@@ -239,6 +239,14 @@ public class MainView extends BorderPane {
             });
         });
         Button saveIntegrations = new Button("Сохранить Matrix и Kafka");
+        Button matrixTest = new Button("Проверить Matrix");
+        matrixTest.setOnAction(e -> runAsync(() -> {
+            JsonNode res = api.matrixTest();
+            boolean ok = res.path("ok").asBoolean(false);
+            Platform.runLater(() -> statusLabel.setText(ok
+                    ? "В комнату отправлено: «Проверка связи центра ОФД. Секреты в это сообщение не входят.»"
+                    : "Matrix не ответил. Сначала сохраните URL, комнату и токен."));
+        }));
         saveIntegrations.setOnAction(e -> runAsync(() -> {
             Map<String, Object> body = new java.util.LinkedHashMap<>();
             body.put("matrixEnabled", matrixOn.isSelected());
@@ -270,7 +278,7 @@ public class MainView extends BorderPane {
             } catch (Exception ignored) {
             }
         });
-        VBox box = new VBox(16, title("Настройки"), grid, save, saveIntegrations,
+        VBox box = new VBox(16, title("Настройки"), grid, save, saveIntegrations, matrixTest,
                 new Label("Ключи API ОФД хранятся только на агентах (agent.yml на RDP клиента), не в центре и не в клиенте.\n"
                         + "Агентов добавляют и проверяют во вкладке «Агенты»."));
         box.setPadding(new Insets(16));

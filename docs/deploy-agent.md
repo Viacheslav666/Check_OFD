@@ -10,17 +10,53 @@
 | Сеть | постоянный IP RDP; исходящий HTTPS к `ofd.ru`; входящий TCP 18500 **только с IP центра** (сейчас `192.168.31.196`) |
 | Ключ ОФД | свой у каждого клиента (один ключ = один агент), хранится только в `agent.yml` |
 
-## Windows (служба, без Docker)
+## Где скачать архив
+
+Готовый `ofd-agent-windows.zip` собирает workflow [Agent Windows](https://github.com/Viacheslav666/Check_OFD/actions/workflows/agent-windows.yml):
+
+1. Откройте последний зелёный запуск на ветке `feature/agents` (или на pull request в неё).
+2. Внизу страницы запуска — артефакт **ofd-agent-windows**. Срок хранения 14 дней.
+3. По тегу `v*` (например `v2.1.0`) тот же архив публикуется в [Releases](https://github.com/Viacheslav666/Check_OFD/releases). Тег в репозиторий ещё не ставился: пока архив только артефакт Actions.
+
+В архиве нет ключей ОФД, токенов и паролей. Состав: `ofd-agent.jar`, `jre\` (Java 21), `WinSW-x64.exe`, `ofd-agent.xml`, `Install-Agent.ps1`, `Update-Agent.ps1`, `Set-AgentAllowedIps.ps1`, `Uninstall-Agent.ps1`, `AgentCommon.ps1`, `agent.yml.example`, `README.txt`.
+
+## Установка на Windows Server 2019
+
+PowerShell от администратора. Java ставить не нужно.
+
+1. Скачайте `ofd-agent-windows.zip` (шаги выше) и распакуйте, например в `C:\Temp\ofd-agent`.
+2. Впишите ключ ОФД и ИНН при запуске установщика. Ключ берётся в личном кабинете ОФД и вводится скрытым запросом, в историю команд он не попадает. Для пилота Яковлева ИНН `631227730400`.
+3. Укажите IP центра в `-AllowedIps` (по умолчанию `192.168.31.196`). Несколько адресов — через запятую, можно CIDR. С других адресов агент отвечает `403`.
+4. Установите службу:
 
 ```powershell
-# PowerShell от администратора, в распакованной папке ofd-agent-windows.zip
 Set-ExecutionPolicy -Scope Process Bypass -Force
-.\Install-Agent.ps1 -Inn 635001808204 -Name "РДП Самара"            # ключ ОФД спросит скрытым вводом
-# необязательно: -AllowedIps 192.168.31.196,10.10.50.2  -Port 18500  -ApiKey "..."  -Token "..."  -Force
+.\Install-Agent.ps1 -Inn 631227730400 -Name "ИП Яковлев" -AllowedIps 192.168.31.196
 ```
 
-Состав архива: `ofd-agent.jar`, `jre\` (Java 21), `WinSW-x64.exe`, `ofd-agent.xml`, `Install-Agent.ps1`,
-`Update-Agent.ps1`, `Set-AgentAllowedIps.ps1`, `Uninstall-Agent.ps1`, `AgentCommon.ps1`, `agent.yml.example`, `README.txt`.
+Установщик копирует файлы в `C:\OFD-Agent`, пишет `agent.yml`, регистрирует службу `ofd-agent` (WinSW, автозапуск, перезапуск при сбое) и создаёт правило брандмауэра. В конце печатает имя, IP, порт и токен агента — его нужно вписать в карточку агента в центре. Токен в этот документ и в git не копируйте.
+
+5. Проверьте здоровье с машины центра:
+
+```powershell
+curl http://<IP агента>:18500/agent/v1/health
+```
+
+Ответ: `{"status":"UP"…}`. Запрос `/agent/v1/status` без токена — `401`. С адреса вне белого списка — `403`.
+
+6. Порт в брандмауэре. Установщик уже создаёт входящее правило «OFD Agent 18500» (группа «OFD Agent»): TCP 18500 только с адресов `-AllowedIps`. Проверка:
+
+```powershell
+Get-NetFirewallRule -DisplayName "OFD Agent 18500" | Get-NetFirewallAddressFilter
+```
+
+Если правило удалили вручную, откройте порт снова только для центра:
+
+```powershell
+New-NetFirewallRule -DisplayName "OFD Agent 18500" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 18500 -RemoteAddress 192.168.31.196
+```
+
+Смена адреса центра без переустановки: `C:\OFD-Agent\Set-AgentAllowedIps.ps1 -AllowedIps <новый IP>`.
 
 Что делает установщик:
 1. Проверяет права администратора, ИНН (10/12 цифр), адреса белого списка (IPv4/IPv6/CIDR).
@@ -57,9 +93,10 @@ C:\OFD-Agent\Set-AgentAllowedIps.ps1 -Show
 
 ## Сборка архива
 
+- GitHub Actions [agent-windows.yml](../.github/workflows/agent-windows.yml): на pull request и push в `feature/agents` или `main` выкладывает артефакт `ofd-agent-windows`; на тег `v*` публикует GitHub Release с тем же zip. Ключей в сборке нет.
+- Linux: `scripts/package-agent-windows.sh [каталог]` — Temurin JRE 21 для Windows x64 и WinSW, SHA256 проверяется.
 - Windows + JDK 21: `scripts\windows\package-agent.ps1` (runtime через `jlink`, ~60 МБ; `-Runtime temurin` — готовый JRE).
-- Linux: `scripts/package-agent-windows.sh [каталог]` — скачивает Temurin JRE 21 для Windows x64 и WinSW с проверкой SHA256.
-- GitHub Actions `release.yml` собирает `ofd-agent-windows.zip` и прикладывает к релизу.
+- Workflow `release.yml` по-прежнему собирает десктоп и агент при push в `main`. Для пилота на `feature/agents` берите артефакт Agent Windows.
 
 ## Linux / Docker (не основной вариант)
 

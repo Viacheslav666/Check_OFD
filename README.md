@@ -129,12 +129,13 @@ Linux/Docker на стороне клиента (не основной вари�
 
 ## Установка центрального приложения
 
-**Docker (Linux-сервер, например `192.168.31.196`):** оставьте в `docker-compose.yml` сервисы `db` и `server`
-(демо-агенты не нужны) и задайте `CENTRAL_BOOTSTRAP_AGENTS=` пустым:
+**Docker, бой (Linux-сервер, например `192.168.31.196`):** `docker-compose.prod.yml` — только PostgreSQL и сервер, без mock-агентов. Обязательны `DB_PASSWORD` и `CENTER_SECRETS_KEY` (Base64 от 32 байт). Чек-лист: [`docs/pilot-yakovlev.md`](docs/pilot-yakovlev.md).
 
 ```bash
-CENTRAL_BOOTSTRAP_AGENTS= docker compose up -d --build db server
+DB_PASSWORD='...' CENTER_SECRETS_KEY='...' docker compose -f docker-compose.prod.yml up -d --build
 ```
+
+`docker-compose.yml` остаётся демо: центр, PostgreSQL и два mock-агента.
 
 **Windows без Docker:** пакет `ofd-marking-desktop-windows.zip` (центр на H2 + клиент) — `Start-OFD.bat`,
 см. [`docs/deploy-desktop.md`](docs/deploy-desktop.md). Для PostgreSQL — служба WinSW
