@@ -46,6 +46,16 @@ public class Agent {
     private long receiptsReceived;
     @Column(name = "consecutive_failures", nullable = false)
     private int consecutiveFailures;
+    /** Хост рабочего стола. Это не адрес API агента. */
+    @Column(name = "rdp_host")
+    private String rdpHost;
+    @Column(name = "rdp_login", length = 128)
+    private String rdpLogin;
+    /** Только шифр. В API и в логи не попадает. */
+    @Column(name = "rdp_password_enc", columnDefinition = "text")
+    private String rdpPasswordEnc;
+    @Column(name = "rdp_password_set", nullable = false)
+    private boolean rdpPasswordSet;
 
     public String baseUrl() {
         String h = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
@@ -90,4 +100,12 @@ public class Agent {
     public void setReceiptsReceived(long receiptsReceived) { this.receiptsReceived = receiptsReceived; }
     public int getConsecutiveFailures() { return consecutiveFailures; }
     public void setConsecutiveFailures(int consecutiveFailures) { this.consecutiveFailures = consecutiveFailures; }
+    public String getRdpHost() { return rdpHost; }
+    public void setRdpHost(String rdpHost) { this.rdpHost = rdpHost; }
+    public String getRdpLogin() { return rdpLogin; }
+    public void setRdpLogin(String rdpLogin) { this.rdpLogin = rdpLogin; }
+    public String getRdpPasswordEnc() { return rdpPasswordEnc; }
+    public void setRdpPasswordEnc(String rdpPasswordEnc) { this.rdpPasswordEnc = rdpPasswordEnc; }
+    public boolean isRdpPasswordSet() { return rdpPasswordSet; }
+    public void setRdpPasswordSet(boolean rdpPasswordSet) { this.rdpPasswordSet = rdpPasswordSet; }
 }

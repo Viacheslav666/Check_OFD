@@ -13,10 +13,12 @@ public class ReceiptIngestService {
 
     private final ReceiptRepository receiptRepository;
     private final OfdMapper mapper;
+    private final TaraService taraService;
 
-    public ReceiptIngestService(ReceiptRepository receiptRepository, OfdMapper mapper) {
+    public ReceiptIngestService(ReceiptRepository receiptRepository, OfdMapper mapper, TaraService taraService) {
         this.receiptRepository = receiptRepository;
         this.mapper = mapper;
+        this.taraService = taraService;
     }
 
     @Transactional
@@ -26,9 +28,17 @@ public class ReceiptIngestService {
             return false;
         }
         // Один и тот же фискальный документ мог прийти от двух агентов с разным Id в ОФД
-        if (dto.getFnNumber() != null && dto.getDocNumber() != null
-                && receiptRepository.existsByFnNumberAndDocNumber(dto.getFnNumber(), dto.getDocNumber())) {
-            return false;
+        if (dto.getFnNumber() != null && dto.getDocNumber() != null) {
+            String inn = dto.getUserInn() != null && !dto.getUserInn().isBlank() ? dto.getUserInn() : kkt.getInn();
+            if (inn != null && receiptRepository.existsByUserInnAndFnNumberAndDocNumber(
+                    inn, dto.getFnNumber(), dto.getDocNumber())) {
+                return false;
+            }
+            String rnm = dto.getKktRegNumber() != null ? dto.getKktRegNumber() : kkt.getRegNumber();
+            if (rnm != null && receiptRepository.existsByKktRegNumberAndFnNumberAndDocNumber(
+                    rnm, dto.getFnNumber(), dto.getDocNumber())) {
+                return false;
+            }
         }
         Receipt receipt = mapper.toReceipt(dto, kkt.getTradePoint());
         if (receipt.getKktRegNumber() == null) {
@@ -38,7 +48,8 @@ public class ReceiptIngestService {
             receipt.setUserInn(kkt.getInn());
         }
         receipt.setAgentId(agentId);
-        receiptRepository.save(receipt);
+        Receipt saved = receiptRepository.save(receipt);
+        taraService.apply(saved, true);
         return true;
     }
 }

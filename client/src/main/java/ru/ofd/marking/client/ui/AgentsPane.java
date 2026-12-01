@@ -27,6 +27,10 @@ public class AgentsPane {
     private final CheckBox enabled = new CheckBox("Опрашивать");
     private final TextField comment = new TextField();
     private final Label tokenHint = new Label();
+    private final TextField rdpHost = new TextField();
+    private final TextField rdpLogin = new TextField();
+    private final PasswordField rdpPassword = new PasswordField();
+    private final Label rdpHint = new Label();
     private final TextArea details = new TextArea();
     private Long editingId;
 
@@ -55,6 +59,11 @@ public class AgentsPane {
         form.addRow(1, new Label("IP / хост"), host, tls, enabled);
         form.addRow(2, new Label("Токен"), token, tokenHint);
         form.addRow(3, new Label("Комментарий"), comment);
+        rdpHost.setPromptText("IP или имя хоста RDP, не адрес API");
+        rdpLogin.setPromptText("логин");
+        rdpPassword.setPromptText("пароль, пусто — не менять");
+        form.addRow(4, new Label("RDP хост"), rdpHost, new Label("Логин"), rdpLogin);
+        form.addRow(5, new Label("Пароль RDP"), rdpPassword, rdpHint);
         GridPane.setColumnSpan(comment, 3);
         name.setPrefWidth(260);
         host.setPrefWidth(260);
@@ -147,6 +156,10 @@ public class AgentsPane {
         token.clear();
         tokenHint.setText(Boolean.TRUE.equals(row.get("tokenSet"))
                 ? "задан (" + str(row.get("tokenHint")) + "), пусто — не менять" : "не задан");
+        rdpHost.setText(str(row.get("rdpHost")));
+        rdpLogin.setText(str(row.get("rdpLogin")));
+        rdpPassword.clear();
+        rdpHint.setText(Boolean.TRUE.equals(row.get("rdpPasswordSet")) ? "пароль задан" : "пароль не задан");
     }
 
     private void clear() {
@@ -156,6 +169,10 @@ public class AgentsPane {
         host.clear();
         port.setText("18500");
         token.clear();
+        rdpHost.clear();
+        rdpLogin.clear();
+        rdpPassword.clear();
+        rdpHint.setText("");
         tls.setSelected(false);
         enabled.setSelected(true);
         comment.clear();
@@ -177,12 +194,17 @@ public class AgentsPane {
         body.put("enabled", enabled.isSelected());
         body.put("comment", comment.getText());
         body.put("token", token.getText());
+        body.put("rdpHost", rdpHost.getText().trim());
+        body.put("rdpLogin", rdpLogin.getText().trim());
+        body.put("rdpPassword", rdpPassword.getText());
         Long id = editingId;
         MainView.runAsync(() -> {
             JsonNode res = id == null ? api.createAgent(body) : api.updateAgent(id, body);
             Platform.runLater(() -> {
                 editingId = res.path("id").asLong();
                 token.clear();
+                rdpPassword.clear();
+                rdpHint.setText(res.path("rdpPasswordSet").asBoolean(false) ? "пароль задан" : "пароль не задан");
                 statusLabel.setText("Агент «" + res.path("name").asText() + "» сохранён");
             });
             refresh();

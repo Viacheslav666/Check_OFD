@@ -24,6 +24,11 @@ public class CentralProperties {
      * Агент добавляется, только если агента с таким именем ещё нет.
      */
     private String bootstrapAgents = "";
+    /** Base64 от 32 байт. Пусто — ключ создаётся в файле службы и в репозиторий не пишется. */
+    private String secretsKey = "";
+    private String secretsKeyFile = "./data/center-secrets.key";
+    /** Планировщик Matrix. В тестах выключается, чтобы не ходить в сеть. */
+    private boolean matrixSchedulerEnabled = true;
 
     public boolean isPollEnabled() { return pollEnabled; }
     public void setPollEnabled(boolean pollEnabled) { this.pollEnabled = pollEnabled; }
@@ -45,4 +50,10 @@ public class CentralProperties {
     public void setOfflineAfterMinutes(int offlineAfterMinutes) { this.offlineAfterMinutes = offlineAfterMinutes; }
     public String getBootstrapAgents() { return bootstrapAgents; }
     public void setBootstrapAgents(String bootstrapAgents) { this.bootstrapAgents = bootstrapAgents; }
+    public String getSecretsKey() { return secretsKey; }
+    public void setSecretsKey(String secretsKey) { this.secretsKey = secretsKey; }
+    public String getSecretsKeyFile() { return secretsKeyFile; }
+    public void setSecretsKeyFile(String secretsKeyFile) { this.secretsKeyFile = secretsKeyFile; }
+    public boolean isMatrixSchedulerEnabled() { return matrixSchedulerEnabled; }
+    public void setMatrixSchedulerEnabled(boolean matrixSchedulerEnabled) { this.matrixSchedulerEnabled = matrixSchedulerEnabled; }
 }

@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Map;
 import org.springframework.stereotype.Component;
+import ru.ofd.marking.contract.OfdLag;
 import ru.ofd.marking.domain.MarkingDetector;
 import ru.ofd.marking.domain.ProductGroup;
 import ru.ofd.marking.domain.entity.Receipt;
@@ -51,6 +52,7 @@ public class OfdMapper {
         r.setReceiptNumber(dto.getReceiptNumber());
         r.setDocDateTime(parseInstant(dto.getDocDateTime()));
         r.setCDateUtc(parseInstant(dto.getCDateUtc()));
+        r.setOfdLagSeconds(OfdLag.seconds(dto.getCDateUtc(), dto.getDocDateTime()));
         r.setTotalSumKopecks(dto.getTotalSumm() == null ? 0L : dto.getTotalSumm());
         r.setFiscalSign(dto.getDecimalFiscalSign());
 

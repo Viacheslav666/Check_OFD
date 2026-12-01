@@ -111,6 +111,45 @@ public class ApiClient {
         return send("POST", "/api/admin/agents/" + id + "/reset-cursor", null);
     }
 
+    public JsonNode taraSummary() {
+        return getJson("/api/tara/summary?from=" + enc(from()) + "&to=" + enc(to()));
+    }
+
+    public List<Map<String, Object>> taraByPoint() {
+        return getList("/api/tara/by-trade-point?from=" + enc(from()) + "&to=" + enc(to()));
+    }
+
+    public JsonNode taraReceipts(String inn, String taraClass) {
+        StringBuilder q = new StringBuilder("/api/tara/receipts?from=" + enc(from()) + "&to=" + enc(to()) + "&size=200");
+        if (inn != null && !inn.isBlank()) q.append("&inn=").append(encRaw(inn.trim()));
+        if (taraClass != null && !taraClass.isBlank()) q.append("&class=").append(encRaw(taraClass.trim()));
+        return getJson(q.toString());
+    }
+
+    public List<Map<String, Object>> petVolumes() {
+        return getList("/api/pet-volumes");
+    }
+
+    public List<Map<String, Object>> unknownPet() {
+        return getList("/api/tara/unknown");
+    }
+
+    public JsonNode savePetVolume(Map<String, Object> body, Long id) {
+        return id == null ? send("POST", "/api/admin/pet-volumes", body) : send("PUT", "/api/admin/pet-volumes/" + id, body);
+    }
+
+    public void recomputeTara() {
+        send("POST", "/api/admin/pet-volumes/recompute", Map.of());
+    }
+
+    public JsonNode integrations() {
+        return getJson("/api/admin/integrations");
+    }
+
+    public JsonNode saveIntegrations(Map<String, Object> body) {
+        return send("PUT", "/api/admin/integrations", body);
+    }
+
     private JsonNode send(String method, String path, Object body) {
         try {
             String json = body == null ? "{}" : mapper.writeValueAsString(body);

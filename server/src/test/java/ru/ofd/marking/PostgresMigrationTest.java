@@ -16,7 +16,12 @@ import ru.ofd.marking.domain.repo.ReceiptRepository;
 import ru.ofd.marking.web.dto.AgentRequest;
 
 /** Боевая СУБД: миграции V1+V2 на PostgreSQL 16 и опрос агента. Пропускается, если Docker недоступен. */
-@SpringBootTest(properties = {"central.poll-enabled=false", "central.poll-on-startup=false"})
+@SpringBootTest(properties = {
+        "central.poll-enabled=false",
+        "central.poll-on-startup=false",
+        "central.matrix-scheduler-enabled=false",
+        "central.secrets-key=dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdCE="
+})
 @Testcontainers(disabledWithoutDocker = true)
 class PostgresMigrationTest {
 

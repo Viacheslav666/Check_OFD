@@ -38,6 +38,11 @@ central:
   offline-after-minutes: 15
   # Демо/docker: "имя|хост|порт|токен;..." — добавить агентов при первом старте
   bootstrap-agents: ${CENTRAL_BOOTSTRAP_AGENTS:}
+  # Ключ AES-256 (Base64, 32 байта). Пусто — файл central.secrets-key-file, в git не входит.
+  secrets-key: ${CENTER_SECRETS_KEY:}
+  secrets-key-file: ${CENTER_SECRETS_KEY_FILE:./data/center-secrets.key}
+  matrix-scheduler-enabled: ${CENTRAL_MATRIX_SCHEDULER:true}
+  matrix-tick-ms: ${CENTRAL_MATRIX_TICK_MS:60000}
 
 app:
   client-api-key: ${CLIENT_API_KEY:}

@@ -37,11 +37,17 @@ public class MainView extends BorderPane {
     private final Label syncLabel = new Label();
 
     private final AgentsPane agentsPane;
+    private final Label tilePet = new Label("Лишняя тара: —");
+    private final Label tileBeer = new Label("Пива больше тары: —");
+    private final TaraPane taraPane;
+    private final PetVolumePane volumePane;
 
     public MainView(ApiClient api, ClientConfig config) {
         this.api = api;
         this.config = config;
         this.agentsPane = new AgentsPane(api, statusLabel);
+        this.taraPane = new TaraPane(api, statusLabel);
+        this.volumePane = new PetVolumePane(api, statusLabel);
         setTop(buildToolbar());
         setCenter(tabs);
         setBottom(statusBar());
@@ -51,6 +57,8 @@ public class MainView extends BorderPane {
                 tab("Группы", groupsPane()),
                 tab("Матрица ТТ×группа", matrixPane()),
                 tab("Чеки", receiptsPane()),
+                tab("Тара и разлив", taraPane.build()),
+                tab("Справочник ПЭТ", volumePane.build()),
                 tab("Агенты", agentsPane.build()),
                 tab("Настройки", settingsPane())
         );
@@ -112,8 +120,21 @@ public class MainView extends BorderPane {
 
     private BorderPane dashPane() {
         setupColumns(dashTable, "displayName:ТТ", "totalReceipts:Чеков",
-                "markedReceipts:С маркировкой", "markedPercent:%");
-        return wrap(dashTable, "Доля чеков с маркированными товарами по торговым точкам");
+                "markedReceipts:С маркировкой", "markedPercent:%",
+                "beerLiters:Разлив, л", "petCapacityLiters:ПЭТ, л", "saldoLiters:Сальдо, л",
+                "petOver:Лишняя тара", "beerOver:Пива больше");
+        tilePet.getStyleClass().add("hint");
+        tileBeer.getStyleClass().add("hint");
+        Button openTara = new Button("К списку чеков");
+        openTara.setOnAction(e -> tabs.getTabs().stream()
+                .filter(t -> "Тара и разлив".equals(t.getText()))
+                .findFirst()
+                .ifPresent(t -> tabs.getSelectionModel().select(t)));
+        HBox tiles = new HBox(18, tilePet, tileBeer, openTara);
+        tiles.setPadding(new Insets(0, 0, 8, 0));
+        BorderPane p = wrap(dashTable, "Доля чеков с маркированными товарами по торговым точкам");
+        ((VBox) p.getTop()).getChildren().add(tiles);
+        return p;
     }
 
     private BorderPane worstPane() {
@@ -180,6 +201,26 @@ public class MainView extends BorderPane {
         grid.addRow(0, new Label("URL сервера"), serverUrlField);
         grid.addRow(1, new Label("Порог худших ТТ, %"), thresholdField);
         grid.addRow(2, new Label("Период, дней"), periodField);
+        TextField matrixUrl = new TextField();
+        TextField matrixRoom = new TextField();
+        PasswordField matrixToken = new PasswordField();
+        CheckBox matrixOn = new CheckBox("Matrix включён");
+        TextField kafkaBootstrap = new TextField();
+        CheckBox kafkaOn = new CheckBox("Kafka включена");
+        PasswordField kafkaPassword = new PasswordField();
+        Label matrixHint = new Label();
+        matrixToken.setPromptText("токен бота, пусто — не менять");
+        kafkaPassword.setPromptText("пароль SASL, пусто — не менять");
+        matrixUrl.setPromptText("https://matrix.example");
+        matrixRoom.setPromptText("!комната:сервер");
+        kafkaBootstrap.setPromptText("хост:9092");
+        grid.addRow(3, new Label("Matrix URL"), matrixUrl);
+        grid.addRow(4, new Label("Комната"), matrixRoom);
+        grid.addRow(5, new Label("Токен бота"), matrixToken, matrixHint);
+        grid.addRow(6, matrixOn);
+        grid.addRow(7, new Label("Kafka bootstrap"), kafkaBootstrap);
+        grid.addRow(8, new Label("Пароль Kafka"), kafkaPassword);
+        grid.addRow(9, kafkaOn);
         serverUrlField.setPrefWidth(420);
         Button save = new Button("Сохранить");
         save.setOnAction(e -> {
@@ -197,7 +238,39 @@ public class MainView extends BorderPane {
                 });
             });
         });
-        VBox box = new VBox(16, title("Настройки"), grid, save,
+        Button saveIntegrations = new Button("Сохранить Matrix и Kafka");
+        saveIntegrations.setOnAction(e -> runAsync(() -> {
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("matrixEnabled", matrixOn.isSelected());
+            body.put("matrixHomeserver", matrixUrl.getText().trim());
+            body.put("matrixRoomId", matrixRoom.getText().trim());
+            body.put("matrixToken", matrixToken.getText());
+            body.put("kafkaEnabled", kafkaOn.isSelected());
+            body.put("kafkaBootstrap", kafkaBootstrap.getText().trim());
+            body.put("kafkaSaslPassword", kafkaPassword.getText());
+            JsonNode res = api.saveIntegrations(body);
+            Platform.runLater(() -> {
+                matrixToken.clear();
+                kafkaPassword.clear();
+                matrixHint.setText(res.path("matrixTokenSet").asBoolean(false) ? "токен задан" : "токен не задан");
+                statusLabel.setText("Настройки Matrix и Kafka сохранены");
+            });
+        }));
+        runAsync(() -> {
+            try {
+                JsonNode cfg = api.integrations();
+                Platform.runLater(() -> {
+                    matrixOn.setSelected(cfg.path("matrixEnabled").asBoolean(false));
+                    matrixUrl.setText(cfg.path("matrixHomeserver").asText(""));
+                    matrixRoom.setText(cfg.path("matrixRoomId").asText(""));
+                    kafkaOn.setSelected(cfg.path("kafkaEnabled").asBoolean(false));
+                    kafkaBootstrap.setText(cfg.path("kafkaBootstrap").asText(""));
+                    matrixHint.setText(cfg.path("matrixTokenSet").asBoolean(false) ? "токен задан" : "токен не задан");
+                });
+            } catch (Exception ignored) {
+            }
+        });
+        VBox box = new VBox(16, title("Настройки"), grid, save, saveIntegrations,
                 new Label("Ключи API ОФД хранятся только на агентах (agent.yml на RDP клиента), не в центре и не в клиенте.\n"
                         + "Агентов добавляют и проверяют во вкладке «Агенты»."));
         box.setPadding(new Insets(16));
@@ -212,6 +285,30 @@ public class MainView extends BorderPane {
         runAsync(() -> {
             try {
                 List<Map<String, Object>> dash = api.tradePoints();
+                Map<Object, Map<String, Object>> taraById = new java.util.HashMap<>();
+                try {
+                    for (Map<String, Object> row : api.taraByPoint()) {
+                        taraById.put(row.get("tradePointId"), row);
+                    }
+                    JsonNode sum = api.taraSummary();
+                    Platform.runLater(() -> {
+                        tilePet.setText("Лишняя тара: " + sum.path("petOver").asText("0")
+                                + " чек. / " + sum.path("petOverLiters").asText("0") + " л");
+                        tileBeer.setText("Пива больше тары: " + sum.path("beerOver").asText("0")
+                                + " чек. / " + sum.path("beerOverLiters").asText("0") + " л");
+                    });
+                } catch (Exception ignored) {
+                }
+                for (Map<String, Object> row : dash) {
+                    Map<String, Object> tara = taraById.get(row.get("tradePointId"));
+                    if (tara != null) {
+                        row.put("beerLiters", tara.get("beerLiters"));
+                        row.put("petCapacityLiters", tara.get("petCapacityLiters"));
+                        row.put("saldoLiters", tara.get("saldoLiters"));
+                        row.put("petOver", tara.get("petOver"));
+                        row.put("beerOver", tara.get("beerOver"));
+                    }
+                }
                 List<Map<String, Object>> worst = api.worst(config.getThreshold());
                 List<Map<String, Object>> groups = api.groups();
                 List<Map<String, Object>> matrix = api.matrix();
@@ -227,6 +324,8 @@ public class MainView extends BorderPane {
                 });
                 loadReceipts();
                 agentsPane.refresh();
+                taraPane.refresh();
+                volumePane.refresh();
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Ошибка: " + ex.getMessage()));
             }
@@ -251,10 +350,12 @@ public class MainView extends BorderPane {
     }
 
     private void exportCurrent() {
-        String type = switch (tabs.getSelectionModel().getSelectedIndex()) {
-            case 1 -> "trade-points";
-            case 2 -> "groups";
-            case 3 -> "matrix";
+        String title = tabs.getSelectionModel().getSelectedItem() == null
+                ? "" : tabs.getSelectionModel().getSelectedItem().getText();
+        String type = switch (title) {
+            case "Группы" -> "groups";
+            case "Матрица ТТ×группа" -> "matrix";
+            case "Тара и разлив" -> "tara";
             default -> "trade-points";
         };
         FileChooser fc = new FileChooser();

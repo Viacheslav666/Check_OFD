@@ -131,6 +131,7 @@ public class AnalyticsController {
             case "trade-points" -> excelExportService.exportTradePoints(p.from, p.to);
             case "groups" -> excelExportService.exportGroups(p.from, p.to);
             case "matrix" -> excelExportService.exportMatrix(p.from, p.to);
+            case "tara" -> excelExportService.exportTara(p.from, p.to);
             default -> throw new IllegalArgumentException("Unknown export type: " + type);
         };
         return ResponseEntity.ok()

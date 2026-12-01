@@ -19,7 +19,8 @@ WORKDIR /app
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl \
  && rm -rf /var/lib/apt/lists/* \
- && useradd -r -u 10001 ofd
+ && useradd -r -u 10001 ofd \
+ && mkdir -p /var/ofd && chown ofd:ofd /var/ofd
 COPY --from=build /src/server/target/ofd-marking-server-*.jar /app/app.jar
 USER ofd
 EXPOSE 18443

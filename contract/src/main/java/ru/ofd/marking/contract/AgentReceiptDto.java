@@ -10,5 +10,9 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
  * @param seq монотонный номер записи в БД агента — курсор инкрементальной синхронизации
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record AgentReceiptDto(long seq, String inn, String kktRegNumber, Instant collectedAt, OfdReceiptDto receipt) {
+public record AgentReceiptDto(long seq, String inn, String kktRegNumber, Instant collectedAt, OfdReceiptDto receipt,
+                               Long ofdLagSeconds) {
+    public AgentReceiptDto(long seq, String inn, String kktRegNumber, Instant collectedAt, OfdReceiptDto receipt) {
+        this(seq, inn, kktRegNumber, collectedAt, receipt, null);
+    }
 }

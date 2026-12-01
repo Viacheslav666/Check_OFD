@@ -28,5 +28,7 @@ public record AgentStatusDto(
         String lastCollectError,
         long lastCollectInserted,
         Instant collectedUpTo,
-        Instant serverTime) {
+        Instant serverTime,
+        Long ofdLagMedianSeconds,
+        Long ofdLagP95Seconds) {
 }

@@ -65,8 +65,9 @@ public class RateLimitedHttpOfdClient implements OfdApiClient {
                 + "&dateTo=" + enc(ISO.format(to))
                 + "&AuthToken=" + enc(props.getApiKey());
         List<OfdReceiptDto> data = get(url, new TypeReference<OfdEnvelope<List<OfdReceiptDto>>>() {});
-        if (data != null && data.size() > 5000) {
-            log.warn("receipts-info returned {} rows for RNM {} — possible truncation (Q1)", data.size(), rnm);
+        int threshold = props.getTruncationWarnThreshold();
+        if (data != null && threshold > 0 && data.size() > threshold) {
+            log.warn("ККТ {}: receipts-info вернул {} чеков — возможна обрезка (порог {})", rnm, data.size(), threshold);
         }
         return data == null ? List.of() : data;
     }

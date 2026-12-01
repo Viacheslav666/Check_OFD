@@ -13,7 +13,9 @@ import org.springframework.test.context.TestPropertySource;
         "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
         "central.poll-enabled=false",
         "central.poll-on-startup=false",
-        "central.collect-wait-seconds=20"
+        "central.collect-wait-seconds=20",
+        "central.matrix-scheduler-enabled=false",
+        "central.secrets-key=dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdCE="
 })
 public abstract class IntegrationTestBase {
 }
