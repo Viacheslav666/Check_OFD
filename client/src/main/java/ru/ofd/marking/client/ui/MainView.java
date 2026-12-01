@@ -41,6 +41,7 @@ public class MainView extends BorderPane {
     private final Label tileBeer = new Label("Пива больше тары: —");
     private final TaraPane taraPane;
     private final PetVolumePane volumePane;
+    private final SummaryPane summaryPane;
 
     public MainView(ApiClient api, ClientConfig config) {
         this.api = api;
@@ -48,10 +49,12 @@ public class MainView extends BorderPane {
         this.agentsPane = new AgentsPane(api, statusLabel);
         this.taraPane = new TaraPane(api, statusLabel);
         this.volumePane = new PetVolumePane(api, statusLabel);
+        this.summaryPane = new SummaryPane(api, statusLabel, config.getPeriodDays());
         setTop(buildToolbar());
         setCenter(tabs);
         setBottom(statusBar());
         tabs.getTabs().addAll(
+                tab("Сводка", summaryPane.build()),
                 tab("Дашборд ТТ", dashPane()),
                 tab("Худшие ТТ", worstPane()),
                 tab("Группы", groupsPane()),
@@ -285,6 +288,10 @@ public class MainView extends BorderPane {
         return new BorderPane(box);
     }
 
+    public SummaryPane summaryPane() {
+        return summaryPane;
+    }
+
     public void selectTab(int index) {
         tabs.getSelectionModel().select(index);
     }
@@ -334,6 +341,7 @@ public class MainView extends BorderPane {
                 agentsPane.refresh();
                 taraPane.refresh();
                 volumePane.refresh();
+                summaryPane.refresh();
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Ошибка: " + ex.getMessage()));
             }
@@ -360,6 +368,10 @@ public class MainView extends BorderPane {
     private void exportCurrent() {
         String title = tabs.getSelectionModel().getSelectedItem() == null
                 ? "" : tabs.getSelectionModel().getSelectedItem().getText();
+        if ("Сводка".equals(title)) {
+            summaryPane.export("xlsx");
+            return;
+        }
         String type = switch (title) {
             case "Группы" -> "groups";
             case "Матрица ТТ×группа" -> "matrix";

@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ofd.marking.domain.repo.ReceiptItemRepository;
@@ -39,13 +40,16 @@ public class TaraReportService {
     private final ReceiptItemRepository items;
     private final PetVolumeRuleRepository volumeRules;
     private final SettingsService settings;
+    private final ObjectProvider<TradePointRatingService> rating;
 
     public TaraReportService(ReceiptTaraRepository taraRepository, ReceiptItemRepository items,
-                             PetVolumeRuleRepository volumeRules, SettingsService settings) {
+                             PetVolumeRuleRepository volumeRules, SettingsService settings,
+                             ObjectProvider<TradePointRatingService> rating) {
         this.taraRepository = taraRepository;
         this.items = items;
         this.volumeRules = volumeRules;
         this.settings = settings;
+        this.rating = rating;
     }
 
     @Transactional(readOnly = true)
@@ -270,7 +274,10 @@ public class TaraReportService {
         }
         stores.sort(Comparator.comparing(MatrixTexts.StoreDay::tradePoint));
         String day = from.atZone(zone).toLocalDate().toString();
-        return MatrixTexts.endOfDay(day, stores);
+        String text = MatrixTexts.endOfDay(day, stores);
+        TradePointRatingService ratingService = rating.getIfAvailable();
+        String ratingBlock = ratingService == null ? "" : ratingService.matrixBlock(from, to);
+        return ratingBlock.isBlank() ? text : text + "\n\n" + ratingBlock;
     }
 
     @Transactional(readOnly = true)
