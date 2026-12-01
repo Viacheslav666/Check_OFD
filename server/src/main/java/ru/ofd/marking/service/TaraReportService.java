@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -96,22 +97,23 @@ public class TaraReportService {
     }
 
     /**
-     * Почасовая сводка за календарный день в часовом поясе центра: 24 строки (0–23) и итог.
+     * Почасовая сводка за календарный день: 24 строки (0–23) и итог.
+     * Время чека (DocDateTime из ОФД) — местное время ККТ без смещения, оно хранится как есть с меткой UTC,
+     * поэтому день и час берутся по UTC-полям, это и есть местное время точки.
      * В каждой строке чеки с маркировкой и без, классы тары и отдельно «ПЭТ без пива».
      */
     @Transactional(readOnly = true)
     public Map<String, Object> hourly(LocalDate date, String inn) {
-        ZoneId zone = zone();
-        ZonedDateTime start = date.atStartOfDay(zone);
+        ZonedDateTime start = date.atStartOfDay(ZoneOffset.UTC);
         Instant from = start.toInstant();
-        Instant to = date.plusDays(1).atStartOfDay(zone).toInstant();
+        Instant to = start.plusDays(1).toInstant();
         Totals[] buckets = new Totals[24];
         for (int h = 0; h < 24; h++) {
             buckets[h] = new Totals();
         }
         Totals day = new Totals();
         for (Row row : rows(from, to, inn, null, null)) {
-            int hour = row.when.atZone(zone).getHour();
+            int hour = row.when.atOffset(ZoneOffset.UTC).getHour();
             buckets[hour].add(row);
             day.add(row);
         }
@@ -125,7 +127,7 @@ public class TaraReportService {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("date", date.toString());
-        body.put("zone", zone.getId());
+        body.put("zone", "местное время ККТ");
         body.put("inn", inn == null || inn.isBlank() ? null : inn);
         body.put("hours", hours);
         body.put("totals", day.toMap());

@@ -55,12 +55,12 @@ class TaraHourlyApiTest extends IntegrationTestBase {
         kkt.setInn(YakovlevCatalog.INN);
         kkt.setLastSeenAt(Instant.parse("2026-11-30T08:00:00Z"));
         kkt = kkts.save(kkt);
-        // 12:10 по Самаре (08:10Z): только ПЭТ 3 л, пива нет → pet_over и pet_no_beer.
-        receipt(kkt, "raw-h-1", 1L, "2026-11-30T08:10:00Z", "пэт бут", 2400L, 1d);
-        // 12:40 по Самаре: ещё один чек только с ПЭТ.
-        receipt(kkt, "raw-h-2", 2L, "2026-11-30T08:40:00Z", "пэт бут", 2400L, 2d);
-        // 15:05 по Самаре: тоже ПЭТ без пива, другой час.
-        receipt(kkt, "raw-h-3", 3L, "2026-11-30T11:05:00Z", "пэт бут", 1800L, 1d);
+        // 12:10 по часам ККТ: только ПЭТ 3 л, пива нет → pet_over и pet_no_beer.
+        receipt(kkt, "raw-h-1", 1L, "2026-11-30T12:10:00", "пэт бут", 2400L, 1d);
+        // 12:40: ещё один чек только с ПЭТ.
+        receipt(kkt, "raw-h-2", 2L, "2026-11-30T12:40:00", "пэт бут", 2400L, 2d);
+        // 15:05: тоже ПЭТ без пива, другой час.
+        receipt(kkt, "raw-h-3", 3L, "2026-11-30T15:05:00", "пэт бут", 1800L, 1d);
     }
 
     private void receipt(Kkt kkt, String raw, long doc, String when, String name, long price, double qty) {
@@ -85,10 +85,10 @@ class TaraHourlyApiTest extends IntegrationTestBase {
     }
 
     @Test
-    void hourlyReturns24BucketsInCenterZone() throws Exception {
+    void hourlyReturns24BucketsByKktLocalTime() throws Exception {
         JsonNode body = mapper.readTree(rest.getForObject(
                 "/api/tara/hourly?date=2026-11-30&inn=" + YakovlevCatalog.INN, String.class));
-        assertThat(body.get("zone").asText()).isEqualTo("Europe/Samara");
+        assertThat(body.get("date").asText()).isEqualTo("2026-11-30");
         assertThat(body.get("hours")).hasSize(24);
         JsonNode noon = body.get("hours").get(12);
         assertThat(noon.get("hour").asInt()).isEqualTo(12);
