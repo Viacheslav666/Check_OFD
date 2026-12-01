@@ -19,6 +19,10 @@ public class OfdProperties {
     private long rateLimitMs = 2000;
     private int maxWindowDays = 30;
     private int maxDepthDays = 90;
+    /** Перекрытие инкрементального окна, часы. */
+    private int overlapHours = 1;
+    /** Если receipts-info вернул больше — предупреждение «возможна обрезка». */
+    private int truncationWarnThreshold = 5000;
     private int maxRetries = 5;
     private long retryBackoffMs = 2000;
     /** Сбор сразу после старта агента. */
@@ -58,6 +62,10 @@ public class OfdProperties {
     public void setMaxWindowDays(int maxWindowDays) { this.maxWindowDays = maxWindowDays; }
     public int getMaxDepthDays() { return maxDepthDays; }
     public void setMaxDepthDays(int maxDepthDays) { this.maxDepthDays = maxDepthDays; }
+    public int getOverlapHours() { return overlapHours; }
+    public void setOverlapHours(int overlapHours) { this.overlapHours = overlapHours; }
+    public int getTruncationWarnThreshold() { return truncationWarnThreshold; }
+    public void setTruncationWarnThreshold(int truncationWarnThreshold) { this.truncationWarnThreshold = truncationWarnThreshold; }
     public int getMaxRetries() { return maxRetries; }
     public void setMaxRetries(int maxRetries) { this.maxRetries = maxRetries; }
     public long getRetryBackoffMs() { return retryBackoffMs; }

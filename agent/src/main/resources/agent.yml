@@ -43,6 +43,8 @@ ofd:
   rate-limit-ms: 2000
   max-window-days: 30
   max-depth-days: 90
+  overlap-hours: ${OFD_OVERLAP_HOURS:1}
+  truncation-warn-threshold: ${OFD_TRUNCATION_WARN:5000}
   max-retries: 5
   retry-backoff-ms: 2000
   sync-on-startup: ${AGENT_COLLECT_ON_STARTUP:true}

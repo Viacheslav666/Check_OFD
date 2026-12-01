@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
+import ru.ofd.marking.contract.OfdLag;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 
@@ -31,7 +32,11 @@ public class AgentStore {
                 + " payload CLOB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE NOT NULL)",
         "CREATE TABLE IF NOT EXISTS agent_receipt (seq BIGINT AUTO_INCREMENT PRIMARY KEY,"
                 + " raw_id VARCHAR(64) NOT NULL UNIQUE, inn VARCHAR(12) NOT NULL, kkt_reg_number VARCHAR(32) NOT NULL,"
+                + " fn_number VARCHAR(64), doc_number BIGINT, ofd_lag_seconds BIGINT,"
                 + " doc_date_time TIMESTAMP WITH TIME ZONE, collected_at TIMESTAMP WITH TIME ZONE NOT NULL, payload CLOB NOT NULL)",
+        "ALTER TABLE agent_receipt ADD COLUMN IF NOT EXISTS fn_number VARCHAR(64)",
+        "ALTER TABLE agent_receipt ADD COLUMN IF NOT EXISTS doc_number BIGINT",
+        "ALTER TABLE agent_receipt ADD COLUMN IF NOT EXISTS ofd_lag_seconds BIGINT",
         "CREATE INDEX IF NOT EXISTS idx_agent_receipt_doc ON agent_receipt(doc_date_time)",
         "CREATE TABLE IF NOT EXISTS agent_collect_state (kkt_reg_number VARCHAR(32) PRIMARY KEY, inn VARCHAR(12) NOT NULL,"
                 + " last_success_to TIMESTAMP WITH TIME ZONE, initial_done BOOLEAN DEFAULT FALSE NOT NULL,"
@@ -89,28 +94,49 @@ public class AgentStore {
 
     // ---------- Чеки ----------
 
-    /** @return true, если чек новый и сохранён; false — такой raw_id уже есть. */
+    /**
+     * @return true, если чек новый и сохранён; false — повтор по raw_id или по паре ФН+ФД в пределах ИНН/РНМ.
+     * Повтор — пропуск, не ошибка.
+     */
     public boolean insertReceiptIfAbsent(String inn, String kktRegNumber, String rawId, Instant docDateTime,
                                          OfdReceiptDto receipt) {
         Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM agent_receipt WHERE raw_id = ?", Integer.class, rawId);
         if (exists != null && exists > 0) {
             return false;
         }
+        String fn = receipt == null ? null : receipt.getFnNumber();
+        Long doc = receipt == null ? null : receipt.getDocNumber();
+        if (fn != null && !fn.isBlank() && doc != null) {
+            Integer fiscal = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM agent_receipt WHERE inn = ? AND kkt_reg_number = ? AND fn_number = ? AND doc_number = ?",
+                    Integer.class, inn, kktRegNumber, fn, doc);
+            if (fiscal != null && fiscal > 0) {
+                return false;
+            }
+        }
+        Long lag = receipt == null ? null : OfdLag.seconds(receipt.getCDateUtc(), receipt.getDocDateTime());
         try {
-            jdbc.update("INSERT INTO agent_receipt(raw_id, inn, kkt_reg_number, doc_date_time, collected_at, payload)"
-                            + " VALUES (?,?,?,?,?,?)",
-                    rawId, inn, kktRegNumber, docDateTime == null ? null : ts(docDateTime), ts(Instant.now()), write(receipt));
+            jdbc.update("INSERT INTO agent_receipt(raw_id, inn, kkt_reg_number, fn_number, doc_number, ofd_lag_seconds,"
+                            + " doc_date_time, collected_at, payload) VALUES (?,?,?,?,?,?,?,?,?)",
+                    rawId, inn, kktRegNumber, fn, doc, lag,
+                    docDateTime == null ? null : ts(docDateTime), ts(Instant.now()), write(receipt));
             return true;
         } catch (DuplicateKeyException e) {
             return false;
         }
     }
 
+    public List<Long> lagSecondsSince(Instant border) {
+        return jdbc.query("SELECT ofd_lag_seconds FROM agent_receipt WHERE doc_date_time >= ? AND ofd_lag_seconds IS NOT NULL",
+                (rs, i) -> rs.getLong("ofd_lag_seconds"), ts(border));
+    }
+
     public List<AgentReceiptDto> receiptsAfter(long after, int limit) {
-        return jdbc.query("SELECT seq, inn, kkt_reg_number, collected_at, payload FROM agent_receipt"
+        return jdbc.query("SELECT seq, inn, kkt_reg_number, collected_at, ofd_lag_seconds, payload FROM agent_receipt"
                         + " WHERE seq > ? ORDER BY seq LIMIT ?",
                 (rs, i) -> new AgentReceiptDto(rs.getLong("seq"), rs.getString("inn"), rs.getString("kkt_reg_number"),
-                        instant(rs, "collected_at"), read(rs.getString("payload"), OfdReceiptDto.class)),
+                        instant(rs, "collected_at"), read(rs.getString("payload"), OfdReceiptDto.class),
+                        rs.getObject("ofd_lag_seconds") == null ? null : rs.getLong("ofd_lag_seconds")),
                 after, limit);
     }
 

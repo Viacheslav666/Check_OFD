@@ -17,6 +17,7 @@ import ru.ofd.agent.config.OfdProperties;
 import ru.ofd.agent.ofd.OfdApiClient;
 import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentStatusDto;
+import ru.ofd.marking.contract.OfdLag;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 
@@ -29,7 +30,7 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 public class CollectorService {
 
     private static final Logger log = LoggerFactory.getLogger(CollectorService.class);
-    public static final String VERSION = "2.0.0";
+    public static final String VERSION = "2.1.0";
 
     private final OfdApiClient ofd;
     private final OfdProperties ofdProps;
@@ -120,8 +121,8 @@ public class CollectorService {
                 .orElse(new AgentStore.CollectState(rnm, inn, null, false, null, null));
         Instant from;
         Instant depthBorder = end.minus(ofdProps.getMaxDepthDays(), ChronoUnit.DAYS);
-        if (st.initialDone() && st.lastSuccessTo() != null) {
-            from = st.lastSuccessTo().minus(1, ChronoUnit.HOURS);
+            if (st.initialDone() && st.lastSuccessTo() != null) {
+            from = st.lastSuccessTo().minus(Math.max(0, ofdProps.getOverlapHours()), ChronoUnit.HOURS);
             if (from.isBefore(depthBorder)) from = depthBorder;
         } else {
             from = depthBorder;
@@ -133,6 +134,10 @@ public class CollectorService {
                 Instant to = from.plus(ofdProps.getMaxWindowDays(), ChronoUnit.DAYS);
                 if (to.isAfter(end)) to = end;
                 List<OfdReceiptDto> receipts = ofd.receiptsInfo(inn, rnm, from, to);
+                if (receipts.size() > ofdProps.getTruncationWarnThreshold()) {
+                    log.warn("ККТ {}: receipts-info вернул {} чеков — возможна обрезка (порог {})",
+                            rnm, receipts.size(), ofdProps.getTruncationWarnThreshold());
+                }
                 for (OfdReceiptDto r : receipts) {
                     String rawId = r.getDocRawId() != null && !r.getDocRawId().isBlank() ? r.getDocRawId() : r.getId();
                     if (rawId == null || rawId.isBlank()) continue;
@@ -185,6 +190,8 @@ public class CollectorService {
                 lastError.get(),
                 lastInserted.get(),
                 store.collectedUpTo(),
-                Instant.now());
+                Instant.now(),
+                OfdLag.median(store.lagSecondsSince(Instant.now().minus(1, ChronoUnit.DAYS))),
+                OfdLag.p95(store.lagSecondsSince(Instant.now().minus(1, ChronoUnit.DAYS))));
     }
 }

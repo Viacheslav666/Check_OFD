@@ -14,6 +14,8 @@ public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
     Optional<Receipt> findByOfdRawId(String ofdRawId);
     boolean existsByOfdRawId(String ofdRawId);
     boolean existsByFnNumberAndDocNumber(String fnNumber, Long docNumber);
+    boolean existsByUserInnAndFnNumberAndDocNumber(String userInn, String fnNumber, Long docNumber);
+    boolean existsByKktRegNumberAndFnNumberAndDocNumber(String kktRegNumber, String fnNumber, Long docNumber);
     long countByAgentId(Long agentId);
 
     @Query("""

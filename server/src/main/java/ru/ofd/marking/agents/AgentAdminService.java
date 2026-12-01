@@ -20,6 +20,7 @@ import ru.ofd.marking.domain.entity.Agent;
 import ru.ofd.marking.domain.repo.AgentRepository;
 import ru.ofd.marking.domain.repo.KktRepository;
 import ru.ofd.marking.domain.repo.ReceiptRepository;
+import ru.ofd.marking.security.SecretStore;
 import ru.ofd.marking.web.dto.AgentRequest;
 import ru.ofd.marking.web.dto.AgentView;
 
@@ -37,15 +38,17 @@ public class AgentAdminService implements ApplicationRunner {
     private final AgentHttpClient client;
     private final CentralProperties props;
     private final ObjectMapper mapper;
+    private final SecretStore secrets;
 
     public AgentAdminService(AgentRepository repo, KktRepository kktRepository, ReceiptRepository receiptRepository,
-                             AgentHttpClient client, CentralProperties props, ObjectMapper mapper) {
+                             AgentHttpClient client, CentralProperties props, ObjectMapper mapper, SecretStore secrets) {
         this.repo = repo;
         this.kktRepository = kktRepository;
         this.receiptRepository = receiptRepository;
         this.client = client;
         this.props = props;
         this.mapper = mapper;
+        this.secrets = secrets;
     }
 
     /** Предзаполнение агентов из central.bootstrap-agents (демо/docker). */
@@ -156,6 +159,35 @@ public class AgentAdminService implements ApplicationRunner {
         } else if (create) {
             throw bad("Укажите токен агента (agent.token или файл data/agent-token.txt на агенте)");
         }
+        boolean rdp = false;
+        if (r.rdpHost() != null) {
+            a.setRdpHost(emptyToNull(r.rdpHost()));
+            rdp = true;
+        }
+        if (r.rdpLogin() != null) {
+            a.setRdpLogin(emptyToNull(r.rdpLogin()));
+            rdp = true;
+        }
+        if (Boolean.TRUE.equals(r.clearRdpPassword())) {
+            a.setRdpPasswordEnc(null);
+            a.setRdpPasswordSet(false);
+            rdp = true;
+        } else if (r.rdpPassword() != null && !r.rdpPassword().isBlank()) {
+            a.setRdpPasswordEnc(secrets.encrypt(r.rdpPassword()));
+            a.setRdpPasswordSet(true);
+            rdp = true;
+        }
+        if (rdp) {
+            log.info("Агент {}: реквизиты RDP обновлены", a.getName());
+        }
+    }
+
+    private static String emptyToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private AgentView view(Agent a) {
@@ -186,8 +218,10 @@ public class AgentAdminService implements ApplicationRunner {
                 a.getLastCursor(), a.getAgentMaxSeq(), pending, a.getReceiptsReceived(),
                 receiptRepository.countByAgentId(a.getId()), kktRepository.countByAgentId(a.getId()),
                 st == null ? null : st.version(), st == null ? null : st.mode(), st == null ? List.of() : st.inns(),
-                st == null ? null : st.collecting(), st == null ? null : st.lastCollectSuccessAt(),
-                st == null ? null : st.lastCollectError(), upTo, lag);
+                st == null ? null : st.collecting(),                 st == null ? null : st.lastCollectSuccessAt(),
+                st == null ? null : st.lastCollectError(), upTo, lag,
+                a.getRdpHost(), a.getRdpLogin(), a.isRdpPasswordSet(),
+                st == null ? null : st.ofdLagMedianSeconds(), st == null ? null : st.ofdLagP95Seconds());
     }
 
     private Agent find(Long id) {

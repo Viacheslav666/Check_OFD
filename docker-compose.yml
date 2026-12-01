@@ -35,6 +35,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-ofd}
       CLIENT_API_KEY: ${CLIENT_API_KEY:-}
       CENTRAL_POLL_CRON: ${CENTRAL_POLL_CRON:-0 */5 * * * *}
+      # Пусто — центр сам создаст ключ в /var/ofd (том server_secrets). В репозиторий ключ не кладётся.
+      CENTER_SECRETS_KEY: ${CENTER_SECRETS_KEY:-}
+      CENTER_SECRETS_KEY_FILE: /var/ofd/center-secrets.key
       # Демо: агенты регистрируются автоматически. В бою оставьте пустым и добавляйте агентов в ЛК (вкладка «Агенты»).
       CENTRAL_BOOTSTRAP_AGENTS: ${CENTRAL_BOOTSTRAP_AGENTS-demo-samara|agent1|18500|demo-token-agent1-0123456789;demo-tolyatti|agent2|18500|demo-token-agent2-0123456789}
     healthcheck:
@@ -43,6 +46,8 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
+    volumes:
+      - server_secrets:/var/ofd
     restart: unless-stopped
 
   agent1:
@@ -80,5 +85,6 @@ services:
 
 volumes:
   ofd_pgdata:
+  server_secrets:
   agent1_data:
   agent2_data:

@@ -18,5 +18,7 @@ public record AgentView(
         long lastCursor, Long agentMaxSeq, Long pendingOnAgent, long receiptsReceived,
         long receiptsInCentral, long kktsInCentral,
         String agentVersion, String agentMode, List<String> inns, Boolean agentCollecting,
-        Instant agentLastCollectSuccessAt, String agentLastCollectError, Instant collectedUpTo, Long lagMinutes) {
+        Instant agentLastCollectSuccessAt, String agentLastCollectError, Instant collectedUpTo, Long lagMinutes,
+        String rdpHost, String rdpLogin, boolean rdpPasswordSet,
+        Long ofdLagMedianSeconds, Long ofdLagP95Seconds) {
 }

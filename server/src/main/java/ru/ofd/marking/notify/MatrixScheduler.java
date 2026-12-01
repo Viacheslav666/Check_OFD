@@ -1,0 +1,147 @@
+package ru.ofd.marking.notify;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import ru.ofd.marking.bus.OfdEventBus;
+import ru.ofd.marking.bus.OfdTopics;
+import ru.ofd.marking.config.CentralProperties;
+import ru.ofd.marking.service.AlertMarker;
+import ru.ofd.marking.service.SettingsService;
+import ru.ofd.marking.service.TaraReportService;
+import ru.ofd.marking.service.TaraService;
+
+/** Часовой дайджест не позже 5 минут после конца часа (минута задаётся, по умолчанию 4-я). */
+@Component
+public class MatrixScheduler {
+
+    private static final Logger log = LoggerFactory.getLogger(MatrixScheduler.class);
+
+    private final CentralProperties props;
+    private final SettingsService settings;
+    private final TaraReportService reports;
+    private final TaraService tara;
+    private final OfdEventBus bus;
+    private final AlertMarker alerts;
+
+    public MatrixScheduler(CentralProperties props, SettingsService settings, TaraReportService reports,
+                           TaraService tara, OfdEventBus bus, AlertMarker alerts) {
+        this.props = props;
+        this.settings = settings;
+        this.reports = reports;
+        this.tara = tara;
+        this.bus = bus;
+        this.alerts = alerts;
+    }
+
+    @Scheduled(fixedDelayString = "${central.matrix-tick-ms:60000}", initialDelayString = "${central.matrix-tick-ms:60000}")
+    public void tick() {
+        if (!props.isMatrixSchedulerEnabled()) {
+            return;
+        }
+        try {
+            boolean matrix = settings.flag("matrix_enabled", false);
+            boolean kafka = settings.flag("kafka_enabled", false);
+            if (matrix || kafka) {
+                hourly(matrix);
+            }
+            if (matrix) {
+                endOfDay();
+                if (ZonedDateTime.now(reports.zoneId()).getMinute() % 10 == 0) {
+                    pending();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Matrix: планировщик, {}", e.getClass().getSimpleName());
+        }
+    }
+
+    private void hourly(boolean matrix) {
+        ZoneId zone = reports.zoneId();
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        int minute = settings.integer("matrix_digest_minute", 4);
+        ZonedDateTime hourStart = now.withMinute(0).withSecond(0).withNano(0);
+        ZonedDateTime dueEnd = now.getMinute() >= minute ? hourStart : hourStart.minusHours(1);
+        String last = settings.get("matrix_last_hour", "");
+        Instant nextEnd;
+        if (last.isBlank()) {
+            nextEnd = dueEnd.toInstant();
+        } else {
+            Instant stored = Instant.parse(last);
+            Instant candidate = stored.plus(1, ChronoUnit.HOURS);
+            if (candidate.isAfter(dueEnd.toInstant())) {
+                return;
+            }
+            if (Duration.between(candidate, dueEnd.toInstant()).toHours() > 6) {
+                candidate = dueEnd.toInstant().minus(6, ChronoUnit.HOURS);
+            }
+            nextEnd = candidate;
+        }
+        Instant from = nextEnd.minus(1, ChronoUnit.HOURS);
+        String text = reports.hourlyText(from, nextEnd);
+        bus.publish(OfdTopics.HOURLY, from + "|" + nextEnd, Map.of(
+                "from", from.toString(), "to", nextEnd.toString(), "text", text));
+        if (!matrix || tara.sendImmediate(text)) {
+            settings.update(Map.of("matrix_last_hour", nextEnd.toString()));
+            if (matrix) {
+                log.info("Matrix: часовой дайджест отправлен");
+            }
+        }
+    }
+
+    private void endOfDay() {
+        ZoneId zone = reports.zoneId();
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        int hour = settings.integer("matrix_eod_hour", 23);
+        int minute = settings.integer("matrix_digest_minute", 4);
+        if (now.getHour() != hour || now.getMinute() < minute) {
+            return;
+        }
+        String day = now.toLocalDate().toString();
+        if (day.equals(settings.get("matrix_last_eod", ""))) {
+            return;
+        }
+        Instant from = now.toLocalDate().atStartOfDay(zone).toInstant();
+        String text = reports.endOfDayText(from, now.toInstant());
+        if (tara.sendImmediate(text)) {
+            settings.update(Map.of("matrix_last_eod", day));
+            log.info("Matrix: дневная сводка отправлена");
+        }
+    }
+
+    private void pending() {
+        BigDecimal threshold = settings.decimal("tara_alert_liters", "10");
+        Instant to = Instant.now();
+        Instant from = to.minus(24, ChronoUnit.HOURS);
+        int sent = 0;
+        for (Map<String, Object> row : reports.largeGaps(from, to, threshold)) {
+            if (sent >= 20) {
+                break;
+            }
+            long id = ((Number) row.get("receiptId")).longValue();
+            if (alerts.alreadySent(id)) {
+                continue;
+            }
+            String text = MatrixTexts.immediate(
+                    String.valueOf(row.get("docDateTime")),
+                    String.valueOf(row.get("tradePoint")),
+                    row.get("docNumber") == null ? null : ((Number) row.get("docNumber")).longValue(),
+                    String.valueOf(row.get("taraClass")),
+                    (BigDecimal) row.get("beerLiters"),
+                    (BigDecimal) row.get("petCapacityLiters"),
+                    "");
+            if (tara.sendImmediate(text)) {
+                alerts.markSent(id);
+                sent++;
+            }
+        }
+    }
+}
