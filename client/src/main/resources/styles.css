@@ -51,3 +51,19 @@
 .tab-pane .tab:selected {
     -fx-background-color: #ffffff;
 }
+
+.view-toggle {
+    -fx-background-color: #c9d8ce;
+    -fx-background-radius: 0;
+    -fx-padding: 5 14;
+}
+
+.view-toggle:selected {
+    -fx-background-color: #3d7a5a;
+    -fx-text-fill: white;
+}
+
+.table-cell.bad-share {
+    -fx-font-weight: bold;
+    -fx-text-fill: #9b2c2c;
+}

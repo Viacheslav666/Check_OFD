@@ -39,6 +39,7 @@ class PostgresMigrationTest {
     @Autowired AgentAdminService admin;
     @Autowired AgentSyncService sync;
     @Autowired ReceiptRepository receipts;
+    @Autowired ru.ofd.marking.service.TradePointRatingService rating;
 
     @Test
     void migratesAndIngestsFromAgent() {
@@ -47,5 +48,13 @@ class PostgresMigrationTest {
         AgentSyncService.SyncStatus st = sync.runSync(false);
         assertThat(st.message()).startsWith("OK");
         assertThat(receipts.count()).isEqualTo(a.collector().status().receiptsStored());
+        // рейтинг ТТ: те же агрегаты на PostgreSQL
+        java.time.Instant to = java.time.Instant.now().plusSeconds(86400);
+        java.time.Instant from = java.time.Instant.parse("2000-01-01T00:00:00Z");
+        var byPoint = rating.byTradePoint(from, to, null, null, null);
+        assertThat(byPoint).isNotEmpty();
+        assertThat(byPoint.stream().mapToLong(r -> ((Number) r.get("receipts")).longValue()).sum()).isPositive();
+        assertThat(rating.byLegalEntity(from, to, null, null, null)).extracting(r -> r.get("inns"))
+                .contains("631100000002");
     }
 }

@@ -212,6 +212,8 @@ mvn -pl server test -Dtest=VolumeReconcilerTest,RdpAndMatrixApiTest,SecretCipher
 - `GET /api/trade-points`, `/trade-points/worst`, `/groups`, `/matrix`, `/receipts`, `/receipts/{id}`
 - `GET /api/tara/summary`, `/tara/receipts`, `/tara/by-trade-point`, `/tara/unknown`, `/pet-volumes`
 - `GET|PUT /api/settings`, `GET /api/export/{trade-points|groups|matrix|tara}`
+- Сводка «По юрлицам / По ТТ» с рейтингом ТТ: `GET /api/summary/{trade-points|legal-entities}`, `/summary/method`,
+  `/summary/export?view=…&format=xlsx|csv` — как считается рейтинг: [`docs/summary-tt-rating.md`](docs/summary-tt-rating.md)
 - `GET /api/sync/status`, `POST /api/sync/trigger?collect=true`
 - Агенты: `GET /api/agents`, `POST /api/admin/agents`, `PUT|DELETE /api/admin/agents/{id}`,
   `POST /api/admin/agents/{id}/test|poll|reset-cursor`

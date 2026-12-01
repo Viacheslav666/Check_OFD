@@ -177,6 +177,30 @@ public class ApiClient {
         }
     }
 
+    // ---------- Сводка «По юрлицам / По ТТ» ----------
+
+    /** view: trade-points | legal-entities. Пустые параметры не передаются. */
+    public List<Map<String, Object>> summary(String view, Instant from, Instant to, String inn, String sort, String dir) {
+        return getList("/api/summary/" + view + "?" + summaryQuery(from, to, inn, sort, dir));
+    }
+
+    public byte[] summaryExport(String view, String format, Instant from, Instant to, String inn, String sort, String dir) {
+        return getBytes("/api/summary/export?view=" + view + "&format=" + format + "&"
+                + summaryQuery(from, to, inn, sort, dir));
+    }
+
+    public JsonNode summaryMethod() {
+        return getJson("/api/summary/method");
+    }
+
+    public static String summaryQuery(Instant from, Instant to, String inn, String sort, String dir) {
+        StringBuilder q = new StringBuilder("from=" + enc(from) + "&to=" + enc(to));
+        if (inn != null && !inn.isBlank()) q.append("&inn=").append(encRaw(inn.trim()));
+        if (sort != null && !sort.isBlank()) q.append("&sort=").append(encRaw(sort));
+        if (dir != null && !dir.isBlank()) q.append("&dir=").append(encRaw(dir));
+        return q.toString();
+    }
+
     public byte[] export(String type) {
         return getBytes("/api/export/" + type + "?from=" + enc(from()) + "&to=" + enc(to()));
     }
