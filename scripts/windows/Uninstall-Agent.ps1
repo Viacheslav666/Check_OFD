@@ -15,6 +15,8 @@ Assert-Admin
 $exe = Join-Path $InstallDir "ofd-agent.exe"
 Stop-AgentService $exe
 Get-NetFirewallRule -Group "OFD Agent" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+Remove-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" -Name "OFD Agent Tray" -ErrorAction SilentlyContinue
+Get-Process javaw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$InstallDir\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 Write-Host "Служба ofd-agent и правила брандмауэра «OFD Agent» удалены."
 
 if ($RemoveData) {

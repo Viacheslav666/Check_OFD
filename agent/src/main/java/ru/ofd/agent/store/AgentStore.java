@@ -40,7 +40,10 @@ public class AgentStore {
         "CREATE INDEX IF NOT EXISTS idx_agent_receipt_doc ON agent_receipt(doc_date_time)",
         "CREATE TABLE IF NOT EXISTS agent_collect_state (kkt_reg_number VARCHAR(32) PRIMARY KEY, inn VARCHAR(12) NOT NULL,"
                 + " last_success_to TIMESTAMP WITH TIME ZONE, initial_done BOOLEAN DEFAULT FALSE NOT NULL,"
-                + " last_attempt_at TIMESTAMP WITH TIME ZONE, last_error VARCHAR(2000))"
+                + " last_attempt_at TIMESTAMP WITH TIME ZONE, last_error VARCHAR(2000))",
+        // Кэш названий юрлиц из ОФД (тег 1048 «Пользователь»): показываем человеку название вместо ИНН.
+        "CREATE TABLE IF NOT EXISTS agent_org (inn VARCHAR(12) PRIMARY KEY, name VARCHAR(500) NOT NULL,"
+                + " source VARCHAR(32), updated_at TIMESTAMP WITH TIME ZONE NOT NULL)"
     };
 
     private final JdbcTemplate jdbc;
@@ -83,8 +86,34 @@ public class AgentStore {
     }
 
     public List<AgentKktDto> kkts() {
-        return jdbc.query("SELECT inn, payload FROM agent_kkt ORDER BY inn, reg_number",
-                (rs, i) -> new AgentKktDto(rs.getString("inn"), read(rs.getString("payload"), OfdKktDto.class)));
+        return jdbc.query("SELECT k.inn, k.payload, o.name FROM agent_kkt k LEFT JOIN agent_org o ON o.inn = k.inn"
+                        + " ORDER BY k.inn, k.reg_number",
+                (rs, i) -> new AgentKktDto(rs.getString("inn"), read(rs.getString("payload"), OfdKktDto.class),
+                        rs.getString("name")));
+    }
+
+    // ---------- Названия юрлиц ----------
+
+    /** ИНН → название (кэш из ОФД). */
+    public java.util.Map<String, String> orgNames() {
+        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT inn, name FROM agent_org ORDER BY inn", rs -> {
+            m.put(rs.getString("inn"), rs.getString("name"));
+        });
+        return m;
+    }
+
+    /** @return true — название новое или изменилось */
+    public boolean saveOrgName(String inn, String name, String source) {
+        String v = name.length() > 500 ? name.substring(0, 500) : name;
+        List<String> old = jdbc.queryForList("SELECT name FROM agent_org WHERE inn = ?", String.class, inn);
+        if (!old.isEmpty() && v.equals(old.get(0))) return false;
+        if (old.isEmpty()) {
+            jdbc.update("INSERT INTO agent_org(inn, name, source, updated_at) VALUES (?,?,?,?)", inn, v, source, ts(Instant.now()));
+        } else {
+            jdbc.update("UPDATE agent_org SET name = ?, source = ?, updated_at = ? WHERE inn = ?", v, source, ts(Instant.now()), inn);
+        }
+        return true;
     }
 
     public int kktCount() {

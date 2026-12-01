@@ -48,3 +48,15 @@
 2. `kkts` → upsert ККТ/ТТ (ТТ = адрес + место расчётов из ОФД), привязка к агенту и ИНН.
 3. Цикл `receipts?after=курсор` → запись чеков (дедуп: Id ОФД, затем ФН+ФД) → сохранение курсора после страницы.
 4. Ошибки агента не влияют на остальных; в карточке агента — текст ошибки и число неудачных опросов подряд.
+
+## Локальный статус для значка в трее (v2.2)
+
+### `GET /local/v1/status`
+
+Только с самого компьютера агента (127.0.0.1 / ::1; с других адресов — 403), без токена. Секретов нет (ни ключа ОФД,
+ни токена). Поля: `agentId, agentName, version, mode, apiKeyConfigured, orgs[{inn,name}], orgsText, kktCount,
+receiptsStored, collecting, lastCollectSuccessAt, lastCollectFinishedAt, lastCollectError, collectedUpTo, port,
+allowedIps, cron, schedulerEnabled, serverTime`.
+
+В v2.2 `GET /agent/v1/status` дополнительно отдаёт `agentId` и `orgs[{inn,name}]`, а `GET /agent/v1/kkts` — `orgName`.
+Старые центры эти поля игнорируют.

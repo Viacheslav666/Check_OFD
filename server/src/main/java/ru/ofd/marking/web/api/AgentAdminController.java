@@ -1,5 +1,10 @@
 package ru.ofd.marking.web.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import ru.ofd.marking.agents.AgentRegistrationImportService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -13,11 +18,14 @@ import ru.ofd.marking.web.dto.AgentView;
 @RestController
 @RequestMapping("/api")
 public class AgentAdminController {
+    private final AgentRegistrationImportService importer;
 
     private final AgentAdminService admin;
     private final AgentSyncService sync;
 
-    public AgentAdminController(AgentAdminService admin, AgentSyncService sync) {
+    public AgentAdminController(AgentAdminService admin, AgentSyncService sync,
+                                AgentRegistrationImportService importer) {
+        this.importer = importer;
         this.admin = admin;
         this.sync = sync;
     }
@@ -30,6 +38,18 @@ public class AgentAdminController {
     @GetMapping("/agents/{id}")
     public AgentView agent(@PathVariable Long id) {
         return admin.get(id);
+    }
+
+    /** «Добавить агента из файла»: тело — содержимое agent-registration.json. */
+    @PostMapping(value = "/admin/agents/import", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, Object> importJson(@RequestBody JsonNode body) {
+        return importer.importRegistration(body);
+    }
+
+    /** То же, загрузкой файла (multipart, поле file). */
+    @PostMapping(value = "/admin/agents/import-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> importFile(@RequestParam("file") MultipartFile file) throws java.io.IOException {
+        return importer.importBytes(file.getBytes());
     }
 
     @PostMapping("/admin/agents")

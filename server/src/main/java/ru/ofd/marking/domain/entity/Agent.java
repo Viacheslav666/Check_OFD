@@ -56,6 +56,9 @@ public class Agent {
     private String rdpPasswordEnc;
     @Column(name = "rdp_password_set", nullable = false)
     private boolean rdpPasswordSet;
+    /** Постоянный ID агента (agent.id) из файла регистрации или статуса агента. */
+    @Column(name = "agent_uid", length = 64, unique = true)
+    private String agentUid;
 
     public String baseUrl() {
         String h = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
@@ -106,6 +109,8 @@ public class Agent {
     public void setRdpLogin(String rdpLogin) { this.rdpLogin = rdpLogin; }
     public String getRdpPasswordEnc() { return rdpPasswordEnc; }
     public void setRdpPasswordEnc(String rdpPasswordEnc) { this.rdpPasswordEnc = rdpPasswordEnc; }
+    public String getAgentUid() { return agentUid; }
+    public void setAgentUid(String agentUid) { this.agentUid = agentUid; }
     public boolean isRdpPasswordSet() { return rdpPasswordSet; }
     public void setRdpPasswordSet(boolean rdpPasswordSet) { this.rdpPasswordSet = rdpPasswordSet; }
 }

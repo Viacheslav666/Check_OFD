@@ -32,6 +32,16 @@ public class AgentSecurityFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String ip = request.getRemoteAddr();
+        if (request.getRequestURI().startsWith(LOCAL_PREFIX)) {
+            // Локальное API для значка в трее и окна настроек: только с этой же машины, без токена, без секретов.
+            if (isLoopback(ip)) {
+                chain.doFilter(request, response);
+            } else {
+                log.warn("Отклонён запрос {} с IP {}: локальное API доступно только с 127.0.0.1", request.getRequestURI(), ip);
+                deny(response, HttpServletResponse.SC_FORBIDDEN, "Local API is loopback-only");
+            }
+            return;
+        }
         if (!allowlist.get().allows(ip)) {
             log.warn("Отклонён запрос {} {} с IP {}: адреса нет в белом списке agent.allowed-ips",
                     request.getMethod(), request.getRequestURI(), ip);
@@ -48,6 +58,13 @@ public class AgentSecurityFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+    }
+
+    public static final String LOCAL_PREFIX = "/local/";
+
+    static boolean isLoopback(String ip) {
+        if (ip == null) return false;
+        return ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1");
     }
 
     private static void deny(HttpServletResponse response, int code, String msg) throws IOException {

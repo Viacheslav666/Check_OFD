@@ -17,7 +17,8 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 /**
  * Горячая перезагрузка белого списка: раз в N секунд проверяет дату изменения agent.yml
  * и, если файл изменился, перечитывает agent.allowed-ips без перезапуска службы.
- * Другие параметры agent.yml (ключ ОФД, токен, порт) применяются только после перезапуска.
+ * Слушатели ({@link #addListener}) получают весь разобранный agent.yml — так без перезапуска применяются
+ * ключ ОФД, ИНН, расписание и названия юрлиц (см. OfdSettingsReloader). Токен и порт — только после перезапуска.
  */
 public class AllowlistReloader {
     private static final Logger log = LoggerFactory.getLogger(AllowlistReloader.class);
@@ -26,6 +27,7 @@ public class AllowlistReloader {
     private final List<Path> candidates;
     private Path lastFile;
     private FileTime lastModified;
+    private final List<java.util.function.Consumer<Map<?, ?>>> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public AllowlistReloader(AllowlistHolder holder, List<Path> candidates) {
         this.holder = holder;
@@ -38,6 +40,11 @@ public class AllowlistReloader {
         log.info("Горячая перезагрузка белого списка IP: файл {}", f.map(Path::toString).orElse("(внешний agent.yml не найден)"));
     }
 
+    /** Слушатель изменений agent.yml (вызывается после каждого изменения файла). */
+    public void addListener(java.util.function.Consumer<Map<?, ?>> listener) {
+        listeners.add(listener);
+    }
+
     /** @return true, если список изменился */
     public synchronized boolean checkNow() {
         Optional<Path> f = currentFile();
@@ -47,6 +54,22 @@ public class AllowlistReloader {
         if (p.equals(lastFile) && mt != null && mt.equals(lastModified)) return false;
         lastFile = p;
         lastModified = mt;
+        if (!listeners.isEmpty()) {
+            try {
+                Map<?, ?> root = readRoot(p);
+                if (root != null) {
+                    for (var l : listeners) {
+                        try {
+                            l.accept(root);
+                        } catch (Exception e) {
+                            log.error("agent.yml изменён, но настройку применить не удалось: {}", e.getMessage());
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.error("agent.yml изменён, но не читается ({}); настройки прежние", e.getMessage());
+            }
+        }
         try {
             List<String> ips = readAllowedIps(p);
             if (ips == null) {
@@ -78,14 +101,19 @@ public class AllowlistReloader {
         }
     }
 
-    /** null — ключа нет в файле. */
-    @SuppressWarnings("unchecked")
-    static List<String> readAllowedIps(Path file) throws Exception {
+    /** Корень agent.yml или null. */
+    public static Map<?, ?> readRoot(Path file) throws Exception {
         Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
         String text = Files.readString(file, StandardCharsets.UTF_8);
         if (!text.isEmpty() && text.charAt(0) == '\uFEFF') text = text.substring(1); // BOM от Блокнота
         Object root = yaml.load(text);
-        if (!(root instanceof Map<?, ?> m)) return null;
+        return root instanceof Map<?, ?> m ? m : null;
+    }
+
+    /** null — ключа нет в файле. */
+    static List<String> readAllowedIps(Path file) throws Exception {
+        Map<?, ?> m = readRoot(file);
+        if (m == null) return null;
         Object agent = m.get("agent");
         Object v = null;
         if (agent instanceof Map<?, ?> am) {

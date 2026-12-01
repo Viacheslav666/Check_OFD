@@ -77,6 +77,37 @@ function Set-AllowedIpsInYaml([string]$cfg, [string[]]$ips) {
   Write-Utf8NoBom $cfg $t
 }
 
+# Значение ключа второго уровня (section.key) из agent.yml или $null.
+function Get-YamlValue([string]$cfg, [string]$section, [string]$key) {
+  $t = [IO.File]::ReadAllText($cfg)
+  $m = [regex]::Match($t, "(?m)^" + [regex]::Escape($section) + ":[ \t]*\r?\n(?:(?:[ \t]+.*|[ \t]*)\r?\n)*?[ \t]{2}" + [regex]::Escape($key) + ":[ \t]*(.*?)[ \t]*\r?$")
+  if (-not $m.Success) { return $null }
+  $v = $m.Groups[1].Value
+  $v = [regex]::Replace($v, "\s+#.*$", "")
+  return $v.Trim().Trim("'", '"')
+}
+
+# Меняет (или добавляет) section.key в agent.yml, остальное содержимое файла не трогает. $value — готовое YAML-значение.
+function Set-YamlValue([string]$cfg, [string]$section, [string]$key, [string]$value) {
+  $t = [IO.File]::ReadAllText($cfg)
+  if ($t.Length -gt 0 -and $t[0] -eq [char]0xFEFF) { $t = $t.Substring(1) }
+  $lines = [System.Collections.Generic.List[string]]($t -split "\r?\n")
+  $start = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match ("^" + [regex]::Escape($section) + ":\s*$")) { $start = $i; break } }
+  if ($start -lt 0) {
+    $lines.Add("$($section):"); $lines.Add("  $($key): $value")
+  } else {
+    $done = $false
+    for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+      $l = $lines[$i]
+      if ($l -match "^\S" -and $l -notmatch "^#") { break }
+      if ($l -match ("^  " + [regex]::Escape($key) + ":")) { $lines[$i] = "  $($key): $value"; $done = $true; break }
+    }
+    if (-not $done) { $lines.Insert($start + 1, "  $($key): $value") }
+  }
+  Write-Utf8NoBom $cfg (($lines -join "`n").TrimEnd() + "`n")
+}
+
 function Set-AgentFirewall([int]$port, [string[]]$ips) {
   $name = "OFD Agent $port"
   Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule

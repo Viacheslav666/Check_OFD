@@ -41,6 +41,11 @@ public class MockOfdClient implements OfdApiClient {
         }
     }
 
+    /** Название демо-юрлица (как поле User в чеках ОФД). */
+    public static String mockOrgName(String inn) {
+        return "ООО «Демо " + inn.substring(Math.max(0, inn.length() - 4)) + "»";
+    }
+
     @Override
     public List<OfdKktDto> listKkts(String inn) {
         String p = prefix(inn);
@@ -69,6 +74,7 @@ public class MockOfdClient implements OfdApiClient {
             copy.setId(id);
             copy.setDocRawId(id);
             copy.setUserInn(inn);
+            copy.setUser(mockOrgName(inn));
             copy.setKktRegNumber(rnm);
             copy.setFnNumber(fn(rnm));
             LocalDateTime local = LocalDateTime.ofInstant(at, ZoneId.of("Europe/Moscow"));

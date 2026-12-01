@@ -42,9 +42,12 @@ public class TaraService {
     private final SecretStore secrets;
     private final AlertMarker alerts;
 
+    private final OrgNameRegistry orgNames;
+
     public TaraService(TaraEngine engine, ReceiptTaraRepository taraRepository, ReceiptRepository receiptRepository,
                        SettingsService settings, PostCommit postCommit, OfdEventBus bus, MatrixSender matrix,
-                       SecretStore secrets, AlertMarker alerts) {
+                       SecretStore secrets, AlertMarker alerts, OrgNameRegistry orgNames) {
+        this.orgNames = orgNames;
         this.engine = engine;
         this.taraRepository = taraRepository;
         this.receiptRepository = receiptRepository;
@@ -176,6 +179,7 @@ public class TaraService {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("rawId", receipt.getOfdRawId());
         body.put("inn", receipt.getUserInn());
+        body.put("orgName", orgNames.name(receipt.getUserInn()));
         body.put("fn", receipt.getFnNumber());
         body.put("docNumber", receipt.getDocNumber());
         body.put("kktRegNumber", receipt.getKktRegNumber());
@@ -194,6 +198,7 @@ public class TaraService {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("rawId", receipt.getOfdRawId());
         body.put("inn", receipt.getUserInn());
+        body.put("orgName", orgNames.name(receipt.getUserInn()));
         body.put("fn", receipt.getFnNumber());
         body.put("docNumber", receipt.getDocNumber());
         body.put("class", outcome.taraClass().wire());
@@ -209,6 +214,7 @@ public class TaraService {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("rawId", receipt.getOfdRawId());
         body.put("inn", receipt.getUserInn());
+        body.put("orgName", orgNames.name(receipt.getUserInn()));
         body.put("fn", receipt.getFnNumber());
         body.put("docNumber", receipt.getDocNumber());
         body.put("hasMarkedGoods", receipt.isHasMarkedGoods());

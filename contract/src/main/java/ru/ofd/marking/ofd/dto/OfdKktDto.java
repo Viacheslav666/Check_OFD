@@ -13,6 +13,15 @@ public class OfdKktDto {
     @JsonProperty("FiscalAddress") private String fiscalAddress;
     @JsonProperty("FiscalPlace") private String fiscalPlace;
     @JsonProperty("Path") private String path;
+    /** ИНН владельца (есть в ответе /api/integration/v2/kkts без ИНН в пути). */
+    @JsonProperty("INN") private String inn;
+    /** Время последнего документа на ККТ (локальное время кассы). */
+    @JsonProperty("LastDocOnKktDateTime") private String lastDocOnKktDateTime;
+
+    public String getInn() { return inn; }
+    public void setInn(String inn) { this.inn = inn; }
+    public String getLastDocOnKktDateTime() { return lastDocOnKktDateTime; }
+    public void setLastDocOnKktDateTime(String v) { this.lastDocOnKktDateTime = v; }
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

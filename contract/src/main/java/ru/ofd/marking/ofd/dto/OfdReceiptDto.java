@@ -14,6 +14,11 @@ public class OfdReceiptDto {
     @JsonProperty("IsCorrection") private Boolean isCorrection;
     @JsonProperty("OperationType") private String operationType;
     @JsonProperty("UserInn") private String userInn;
+    /** Наименование пользователя (юрлица/ИП), тег 1048. */
+    @JsonProperty("User") private String user;
+
+    public String getUser() { return user; }
+    public void setUser(String user) { this.user = user; }
     @JsonProperty("KktRegNumber") private String kktRegNumber;
     @JsonProperty("FnNumber") private String fnNumber;
     @JsonProperty("DocNumber") private Long docNumber;

@@ -30,7 +30,7 @@ Write-Host "Останавливаю службу ofd-agent..."
 & $exe stop | Out-Host
 (Get-Service ofd-agent).WaitForStatus("Stopped", [TimeSpan]::FromSeconds(60))
 
-foreach ($item in "ofd-agent.jar", "jre", "ofd-agent.xml", "ofd-agent.exe") {
+foreach ($item in "ofd-agent.jar", "jre", "ofd-agent.xml", "ofd-agent.exe", "ui") {
   $p = Join-Path $InstallDir $item
   if (Test-Path $p) { Copy-Item $p $backup -Recurse -Force }
 }
@@ -44,6 +44,14 @@ if (Test-Path (Join-Path $here "jre\bin\java.exe")) {
 foreach ($s in "AgentCommon.ps1", "Set-AgentAllowedIps.ps1", "Update-Agent.ps1", "Uninstall-Agent.ps1") {
   if (Test-Path (Join-Path $here $s)) { Copy-Item (Join-Path $here $s) $InstallDir -Force }
 }
+if (Test-Path (Join-Path $here "ui")) {
+  Copy-Item (Join-Path $here "ui") $InstallDir -Recurse -Force
+}
+foreach ($d in "jre", "ui") {
+  $p = Join-Path $InstallDir $d
+  if (Test-Path $p) { & icacls $p /grant "*S-1-5-32-545:(OI)(CI)RX" | Out-Null }
+}
+if (-not (Get-YamlValue $cfg "agent" "id")) { Set-YamlValue $cfg "agent" "id" (Quote-Yaml ([guid]::NewGuid().ToString())) }
 
 & $exe start | Out-Host
 if (Wait-AgentListening $port 90) {

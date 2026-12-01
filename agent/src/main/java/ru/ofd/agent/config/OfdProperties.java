@@ -11,8 +11,8 @@ public class OfdProperties {
     private Mode mode = Mode.mock;
     private String baseUrl = "https://ofd.ru";
     /** Never log this value. */
-    private String apiKey = "";
-    private String inn = "";
+    private volatile String apiKey = "";
+    private volatile String inn = "";
     /** Assumption Q4: receipts-info returns all receipts. */
     private boolean assumeReceiptsInfoAll = true;
     private FilterTimeField filterTimeField = FilterTimeField.DOC_DATE_TIME;
@@ -28,11 +28,18 @@ public class OfdProperties {
     /** Сбор сразу после старта агента. */
     private boolean syncOnStartup = false;
     private Scheduler scheduler = new Scheduler();
+    /** Ручные названия юрлиц (ИНН → название) — важнее названий из ОФД. Обычно пусто. */
+    private volatile java.util.Map<String, String> orgNames = new java.util.LinkedHashMap<>();
+
+    public java.util.Map<String, String> getOrgNames() { return orgNames; }
+    public void setOrgNames(java.util.Map<String, String> orgNames) {
+        this.orgNames = orgNames == null ? new java.util.LinkedHashMap<>() : orgNames;
+    }
 
     public static class Scheduler {
         /** Периодический сбор из ОФД (настраивается в agent.yml). */
-        private boolean enabled = false;
-        private String cron = "0 */15 * * * *";
+        private volatile boolean enabled = false;
+        private volatile String cron = "0 */15 * * * *";
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
         public String getCron() { return cron; }

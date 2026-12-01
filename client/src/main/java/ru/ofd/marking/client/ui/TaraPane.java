@@ -34,11 +34,11 @@ public class TaraPane {
     }
 
     public BorderPane build() {
-        MainView.setupColumns(table, "docDateTime:Время", "tradePoint:ТТ", "inn:ИНН", "docNumber:ФД",
+        MainView.setupColumns(table, "docDateTime:Время", "tradePoint:ТТ", "orgName:Юрлицо", "docNumber:ФД",
                 "beerLiters:Пиво, л", "petCapacityLiters:ПЭТ, л", "saldoLiters:Сальдо, л", "taraClass:Класс");
         klass.getItems().setAll("", "ok", "pet_over", "beer_over", "unknown_volume");
         klass.setValue("");
-        inn.setPromptText("ИНН");
+        inn.setPromptText("ИНН юрлица (фильтр)");
         Button load = new Button("Показать");
         load.setOnAction(e -> refresh());
         table.setOnMouseClicked(e -> {

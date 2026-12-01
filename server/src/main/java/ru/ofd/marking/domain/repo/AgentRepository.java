@@ -7,6 +7,7 @@ import ru.ofd.marking.domain.entity.Agent;
 
 public interface AgentRepository extends JpaRepository<Agent, Long> {
     Optional<Agent> findByName(String name);
+    Optional<Agent> findByAgentUid(String agentUid);
     List<Agent> findAllByOrderByNameAsc();
     List<Agent> findByEnabledTrueOrderByNameAsc();
 }

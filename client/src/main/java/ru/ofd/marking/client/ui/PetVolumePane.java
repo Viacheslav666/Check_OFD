@@ -39,7 +39,7 @@ public class PetVolumePane {
 
     public BorderPane build() {
         MainView.setupColumns(rules, "inn:ИНН", "nameNorm:Имя", "priceRubles:Цена, ₽", "liters:Литры", "active:Активно", "comment:Комментарий");
-        MainView.setupColumns(unknown, "inn:ИНН", "name:Имя", "priceRubles:Цена, ₽", "receipts:Чеков");
+        MainView.setupColumns(unknown, "orgName:Юрлицо", "inn:ИНН", "name:Имя", "priceRubles:Цена, ₽", "receipts:Чеков");
         rules.getSelectionModel().selectedItemProperty().addListener((o, a, row) -> {
             if (row == null) return;
             editingId = row.get("id") == null ? null : ((Number) row.get("id")).longValue();
