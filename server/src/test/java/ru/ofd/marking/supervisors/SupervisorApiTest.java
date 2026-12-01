@@ -210,6 +210,19 @@ class SupervisorApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void esmImportJsonWithInternetHintsFromMonitorTab() {
+        Map<String, Object> body = Map.of(
+                "rows", List.of(Map.of("accountName", "ИП Малахов", "name", "Касса Самара",
+                        "address", "г. Самара, ул. Ленина, д. 1")),
+                "hints", List.of(Map.of("name", "Самара Ленина 1", "supervisorName", "Петров П.",
+                        "supervisorMatrixId", "@petrov:fake.local")));
+        Map<String, Object> res = post("/api/trade-points/esm-import?full=true", body);
+        assertThat(res.get("matched")).isEqualTo(1);
+        assertThat(res.get("supervisorsCreated")).isEqualTo(1);
+        assertThat(res.get("assigned")).isEqualTo(1);
+    }
+
+    @Test
     void esmImportFromCsvFile() {
         String csv = "Кабинет;Название;Адрес;ЗН\nИП Малахов;Касса Самара;;00109322508999\n";
         LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();

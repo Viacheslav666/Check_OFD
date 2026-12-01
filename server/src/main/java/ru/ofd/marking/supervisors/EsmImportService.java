@@ -206,6 +206,14 @@ public class EsmImportService {
         } catch (IllegalArgumentException e) {
             return desks;
         }
+        return withSupervisorHints(desks, hints);
+    }
+
+    /** То же для готового списка подсказок (name — точка из раздела «Интернет», supervisorName/MatrixId). */
+    public static List<EsmPointRow> withSupervisorHints(List<EsmPointRow> desks, List<EsmPointRow> hints) {
+        if (hints == null || hints.isEmpty()) {
+            return desks;
+        }
         List<EsmPointRow> out = new ArrayList<>();
         for (EsmPointRow d : desks) {
             EsmPointRow best = null;
@@ -240,9 +248,13 @@ public class EsmImportService {
             for (var n : list) {
                 out.add(mapper.treeToValue(n, EsmPointRow.class));
             }
-            return out;
+            List<EsmPointRow> hints = new ArrayList<>();
+            for (var n : node.path("hints")) {
+                hints.add(mapper.treeToValue(n, EsmPointRow.class));
+            }
+            return withSupervisorHints(out, hints);
         } catch (Exception e) {
-            throw new IllegalArgumentException("JSON: ожидается массив точек или {\"rows\": [...]}");
+            throw new IllegalArgumentException("JSON: ожидается массив точек или {\"rows\": [...], \"hints\": [...]}");
         }
     }
 

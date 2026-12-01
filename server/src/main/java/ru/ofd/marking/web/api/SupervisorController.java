@@ -204,6 +204,15 @@ public class SupervisorController {
         }
     }
 
+    /** Причина ошибки в теле ответа: клиент и вкладка ОФД монитора показывают её пользователю. */
+    @org.springframework.web.bind.annotation.ExceptionHandler(ResponseStatusException.class)
+    public org.springframework.http.ResponseEntity<Map<String, Object>> error(ResponseStatusException e) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", e.getStatusCode().value());
+        body.put("message", e.getReason() == null ? "" : e.getReason());
+        return org.springframework.http.ResponseEntity.status(e.getStatusCode()).body(body);
+    }
+
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
     }
