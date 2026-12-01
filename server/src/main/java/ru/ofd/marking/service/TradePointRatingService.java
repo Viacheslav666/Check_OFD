@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ofd.marking.domain.ProductGroup;
@@ -14,6 +15,8 @@ import ru.ofd.marking.domain.rating.TtRating;
 import ru.ofd.marking.domain.repo.RatingQueryRepository;
 import ru.ofd.marking.domain.repo.TradePointRepository;
 import ru.ofd.marking.domain.tara.OperationKinds;
+import ru.ofd.marking.supervisors.Supervisor;
+import ru.ofd.marking.supervisors.SupervisorService;
 
 /**
  * Сводка «По юрлицам / По ТТ» с рейтингом точек. Как считается рейтинг — см. {@link TtRating}.
@@ -31,23 +34,58 @@ public class TradePointRatingService {
     private final TradePointRepository tradePoints;
     private final SettingsService settings;
     private final LegalEntityNames names;
+    private final ObjectProvider<SupervisorService> supervisors;
 
     public TradePointRatingService(RatingQueryRepository queries, TradePointRepository tradePoints,
-                                   SettingsService settings, LegalEntityNames names) {
+                                   SettingsService settings, LegalEntityNames names,
+                                   ObjectProvider<SupervisorService> supervisors) {
         this.queries = queries;
         this.tradePoints = tradePoints;
         this.settings = settings;
         this.names = names;
+        this.supervisors = supervisors;
     }
 
     public List<Map<String, Object>> byTradePoint(Instant from, Instant to, String inn, String sort, String dir) {
+        return byTradePoint(from, to, inn, sort, dir, null);
+    }
+
+    /**
+     * Рейтинг по ТТ. В каждой строке — супервайзер точки ({@code supervisorId}, {@code supervisorName}).
+     * supervisorId: null — все точки, 0 — точки без супервайзера, иначе — точки этого супервайзера.
+     */
+    public List<Map<String, Object>> byTradePoint(Instant from, Instant to, String inn, String sort, String dir,
+                                                  Long supervisorId) {
         Map<Long, TtRating.TradePointInfo> points = new HashMap<>();
         tradePoints.findAll().forEach(tp -> points.put(tp.getId(),
                 new TtRating.TradePointInfo(tp.getId(), tp.getDisplayName(), tp.getAddress(), tp.getPlace())));
         Map<String, String> orgs = names.snapshot();
         List<TtRating.Row> rows = TtRating.byTradePoint(facts(from, to, inn), points, markedGroups(),
                 i -> LegalEntityNames.label(orgs, i));
-        return maps(TtRating.sort(rows, sort, dir));
+        List<Map<String, Object>> out = maps(TtRating.sort(rows, sort, dir));
+        SupervisorService sup = supervisors.getIfAvailable();
+        Map<Long, Supervisor> byPoint = sup == null ? Map.of() : sup.supervisorsByPoint();
+        List<Map<String, Object>> filtered = new ArrayList<>();
+        for (Map<String, Object> m : out) {
+            Object tp = m.get("tradePointId");
+            Supervisor s = tp == null ? null : byPoint.get(((Number) tp).longValue());
+            m.put("supervisorId", s == null ? null : s.id());
+            m.put("supervisorName", s == null ? "" : s.name());
+            if (supervisorId == null
+                    || (supervisorId == 0 && s == null)
+                    || (s != null && s.id().equals(supervisorId))) {
+                filtered.add(m);
+            }
+        }
+        return filtered;
+    }
+
+    /** Проблемная точка: доля без марки не ниже порога или есть чеки с расхождением тары. */
+    public static boolean isProblem(Map<String, Object> row, double thresholdPercent) {
+        Object pct = row.get("unmarkedPercent");
+        boolean unmarked = pct instanceof Number n && n.doubleValue() >= thresholdPercent && n.doubleValue() > 0;
+        long tara = num(row.get("petOver")) + num(row.get("beerOver"));
+        return unmarked || tara > 0;
     }
 
     public List<Map<String, Object>> byLegalEntity(Instant from, Instant to, String inn, String sort, String dir) {
@@ -76,29 +114,71 @@ public class TradePointRatingService {
                 + ". " + method().get("formula");
     }
 
-    /** Блок «Рейтинг ТТ» для дневной сводки Matrix: N худших точек. Пусто, если N = 0 или данных нет. */
+    /**
+     * Блок «Рейтинг ТТ» для дневной сводки Matrix в общий чат: N худших точек. Пусто, если N = 0 или данных нет.
+     * Если включена маршрутизация по супервайзерам и не включено «дублировать в общий чат», точки с активным
+     * супервайзером в общий список не попадают — вместо них строка «у кого сколько проблемных точек».
+     */
     public String matrixBlock(Instant from, Instant to) {
         int top = settings.integer(MATRIX_TOP_SETTING, 10);
         if (top <= 0) {
             return "";
         }
-        List<Map<String, Object>> rows = byTradePoint(from, to, null, null, null).stream()
+        SupervisorService sup = supervisors.getIfAvailable();
+        boolean split = sup != null && sup.routingEnabled() && !sup.detailsToCommon();
+        List<Map<String, Object>> all = byTradePoint(from, to, null, null, null);
+        Map<Long, Supervisor> byPoint = split ? sup.supervisorsByPoint() : Map.of();
+        List<Map<String, Object>> rows = all.stream()
                 .filter(r -> r.get("rank") != null)
+                .filter(r -> !split || !hasActive(byPoint, r))
                 .limit(top)
                 .toList();
-        if (rows.isEmpty()) {
-            return "";
+        StringBuilder sb = new StringBuilder();
+        if (!rows.isEmpty()) {
+            sb.append(split ? "Рейтинг ТТ без супервайзера (худшие " : "Рейтинг ТТ (худшие ").append(rows.size())
+                    .append(", доля продаж без марки в маркируемых группах)\n");
+            for (Map<String, Object> r : rows) {
+                sb.append(ratingLine(r)).append('\n');
+            }
         }
-        StringBuilder sb = new StringBuilder("Рейтинг ТТ (худшие ").append(rows.size())
-                .append(", доля продаж без марки в маркируемых группах)\n");
-        for (Map<String, Object> r : rows) {
-            sb.append(r.get("rank")).append(". ").append(r.get("tradePoint"))
-                    .append(" — ").append(r.get("orgName"))
-                    .append(": ").append(String.format(Locale.ROOT, "%.1f%%", ((Number) r.get("unmarkedPercent")).doubleValue()))
-                    .append(" (без марки ").append(r.get("unmarkedItems")).append(" из ").append(r.get("markedGroupItems"))
-                    .append(" поз., чеков ").append(r.get("receipts")).append(")\n");
+        if (split) {
+            double threshold = sup.problemPercent();
+            Map<String, Integer> perSupervisor = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (Map<String, Object> r : all) {
+                if (hasActive(byPoint, r) && isProblem(r, threshold)) {
+                    perSupervisor.merge(byPoint.get(((Number) r.get("tradePointId")).longValue()).name(), 1, Integer::sum);
+                }
+            }
+            if (!perSupervisor.isEmpty()) {
+                sb.append("Проблемные ТТ отправлены супервайзерам в личку: ");
+                List<String> parts = new ArrayList<>();
+                perSupervisor.forEach((name, n) -> parts.add(name + " — " + n));
+                sb.append(String.join(", ", parts)).append('\n');
+            }
         }
         return sb.toString().stripTrailing();
+    }
+
+    /** Строка рейтинга для сообщений Matrix. */
+    public static String ratingLine(Map<String, Object> r) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(r.get("rank")).append(". ").append(r.get("tradePoint"))
+                .append(" — ").append(r.get("orgName"))
+                .append(": ").append(r.get("unmarkedPercent") == null ? "—"
+                        : String.format(Locale.ROOT, "%.1f%%", ((Number) r.get("unmarkedPercent")).doubleValue()))
+                .append(" (без марки ").append(r.get("unmarkedItems")).append(" из ").append(r.get("markedGroupItems"))
+                .append(" поз., чеков ").append(r.get("receipts"));
+        long tara = num(r.get("petOver")) + num(r.get("beerOver"));
+        if (tara > 0) {
+            sb.append(", тара не сходится в ").append(tara).append(" чек.");
+        }
+        return sb.append(')').toString();
+    }
+
+    private static boolean hasActive(Map<Long, Supervisor> byPoint, Map<String, Object> r) {
+        Object tp = r.get("tradePointId");
+        Supervisor s = tp == null ? null : byPoint.get(((Number) tp).longValue());
+        return s != null && s.active();
     }
 
     public List<ProductGroup> markedGroups() {

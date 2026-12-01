@@ -14,7 +14,7 @@ public final class TtRatingExport {
     /** Ключ строки → заголовок. Порядок = порядок столбцов. */
     public static final List<String[]> TRADE_POINT_COLUMNS = List.of(
             col("rank", "Место"), col("tradePoint", "ТТ"), col("address", "Адрес"), col("place", "Место расчётов"),
-            col("kkts", "ККТ"), col("orgName", "Юрлицо"), col("receipts", "Чеков"),
+            col("kkts", "ККТ"), col("orgName", "Юрлицо"), col("supervisorName", "Супервайзер"), col("receipts", "Чеков"),
             col("markedReceipts", "Чеков с маркой"), col("markedReceiptsPercent", "Доля чеков с маркой, %"),
             col("markedGroupItems", "Позиций маркируемых групп"), col("markedGroupItemsMarked", "Из них с маркой"),
             col("unmarkedItems", "Без марки"), col("unmarkedPercent", "Доля без марки, %"),

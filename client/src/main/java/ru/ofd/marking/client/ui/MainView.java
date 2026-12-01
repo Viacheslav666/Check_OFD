@@ -42,6 +42,7 @@ public class MainView extends BorderPane {
     private final TaraPane taraPane;
     private final PetVolumePane volumePane;
     private final SummaryPane summaryPane;
+    private final SupervisorsPane supervisorsPane;
 
     public MainView(ApiClient api, ClientConfig config) {
         this.api = api;
@@ -50,8 +51,14 @@ public class MainView extends BorderPane {
         this.taraPane = new TaraPane(api, statusLabel);
         this.volumePane = new PetVolumePane(api, statusLabel);
         this.summaryPane = new SummaryPane(api, statusLabel, config.getPeriodDays());
+        this.supervisorsPane = new SupervisorsPane(api, statusLabel);
         setTop(buildToolbar());
         setCenter(tabs);
+        tabs.getSelectionModel().selectedItemProperty().addListener((o, a, t) -> {
+            if (t != null && "Супервайзеры".equals(t.getText())) {
+                supervisorsPane.refresh();
+            }
+        });
         setBottom(statusBar());
         tabs.getTabs().addAll(
                 tab("Сводка", summaryPane.build()),
@@ -63,6 +70,7 @@ public class MainView extends BorderPane {
                 tab("Тара и разлив", taraPane.build()),
                 tab("Справочник ПЭТ", volumePane.build()),
                 tab("Агенты", agentsPane.build()),
+                tab("Супервайзеры", supervisorsPane.build()),
                 tab("Настройки", settingsPane())
         );
         serverUrlField.setText(config.getServerUrl());
@@ -286,6 +294,15 @@ public class MainView extends BorderPane {
                         + "Агентов добавляют и проверяют во вкладке «Агенты»."));
         box.setPadding(new Insets(16));
         return new BorderPane(box);
+    }
+
+    public SupervisorsPane supervisorsPane() {
+        return supervisorsPane;
+    }
+
+    public void selectTab(String title) {
+        tabs.getTabs().stream().filter(t -> title.equals(t.getText())).findFirst()
+                .ifPresent(t -> tabs.getSelectionModel().select(t));
     }
 
     public SummaryPane summaryPane() {

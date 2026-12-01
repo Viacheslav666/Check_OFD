@@ -1,5 +1,8 @@
 package ru.ofd.marking.notify;
 
+import org.springframework.beans.factory.ObjectProvider;
+import ru.ofd.marking.supervisors.SupervisorDigest;
+
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,15 +34,18 @@ public class MatrixScheduler {
     private final TaraService tara;
     private final OfdEventBus bus;
     private final AlertMarker alerts;
+    private final ObjectProvider<SupervisorDigest> supervisorDigest;
 
     public MatrixScheduler(CentralProperties props, SettingsService settings, TaraReportService reports,
-                           TaraService tara, OfdEventBus bus, AlertMarker alerts) {
+                           TaraService tara, OfdEventBus bus, AlertMarker alerts,
+                           ObjectProvider<SupervisorDigest> supervisorDigest) {
         this.props = props;
         this.settings = settings;
         this.reports = reports;
         this.tara = tara;
         this.bus = bus;
         this.alerts = alerts;
+        this.supervisorDigest = supervisorDigest;
     }
 
     @Scheduled(fixedDelayString = "${central.matrix-tick-ms:60000}", initialDelayString = "${central.matrix-tick-ms:60000}")
@@ -114,6 +120,14 @@ public class MatrixScheduler {
         if (tara.sendImmediate(text)) {
             settings.update(Map.of("matrix_last_eod", day));
             log.info("Matrix: дневная сводка отправлена");
+            SupervisorDigest digest = supervisorDigest.getIfAvailable();
+            if (digest != null) {
+                try {
+                    digest.send(from, now.toInstant(), day);
+                } catch (Exception e) {
+                    log.warn("Matrix ЛС: дневной рейтинг супервайзерам не отправлен, {}", e.getClass().getSimpleName());
+                }
+            }
         }
     }
 
@@ -138,7 +152,8 @@ public class MatrixScheduler {
                     (BigDecimal) row.get("beerLiters"),
                     (BigDecimal) row.get("petCapacityLiters"),
                     "");
-            if (tara.sendImmediate(text)) {
+            Long tradePointId = row.get("tradePointId") == null ? null : ((Number) row.get("tradePointId")).longValue();
+            if (tara.sendImmediateFor(tradePointId, text, id)) {
                 alerts.markSent(id);
                 sent++;
             }

@@ -35,9 +35,10 @@ public class SummaryRatingController {
             @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(value = "inn", required = false) String inn,
             @RequestParam(value = "sort", required = false) String sort,
-            @RequestParam(value = "dir", required = false) String dir) {
+            @RequestParam(value = "dir", required = false) String dir,
+            @RequestParam(value = "supervisorId", required = false) Long supervisorId) {
         Instant[] p = period(from, to);
-        return guarded(() -> rating.byTradePoint(p[0], p[1], inn, sort, dir));
+        return guarded(() -> rating.byTradePoint(p[0], p[1], inn, sort, dir, supervisorId));
     }
 
     @GetMapping("/legal-entities")
@@ -64,14 +65,15 @@ public class SummaryRatingController {
             @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(value = "inn", required = false) String inn,
             @RequestParam(value = "sort", required = false) String sort,
-            @RequestParam(value = "dir", required = false) String dir) {
+            @RequestParam(value = "dir", required = false) String dir,
+            @RequestParam(value = "supervisorId", required = false) Long supervisorId) {
         Instant[] p = period(from, to);
         boolean byPoint = !"legal-entities".equals(view);
         if (byPoint && !"trade-points".equals(view)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "view: trade-points или legal-entities");
         }
         List<Map<String, Object>> rows = guarded(() -> byPoint
-                ? rating.byTradePoint(p[0], p[1], inn, sort, dir)
+                ? rating.byTradePoint(p[0], p[1], inn, sort, dir, supervisorId)
                 : rating.byLegalEntity(p[0], p[1], inn, sort, dir));
         List<String[]> columns = byPoint ? TtRatingExport.TRADE_POINT_COLUMNS : TtRatingExport.LEGAL_ENTITY_COLUMNS;
         String base = byPoint ? "ofd-summary-tt" : "ofd-summary-legal";

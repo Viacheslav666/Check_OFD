@@ -185,8 +185,121 @@ public class ApiClient {
     }
 
     public byte[] summaryExport(String view, String format, Instant from, Instant to, String inn, String sort, String dir) {
+        return summaryExport(view, format, from, to, inn, sort, dir, null);
+    }
+
+    /** supervisorId: null — все, 0 — без супервайзера (только для разреза «По ТТ»). */
+    public List<Map<String, Object>> summary(String view, Instant from, Instant to, String inn, String sort, String dir,
+                                             Long supervisorId) {
+        return getList("/api/summary/" + view + "?" + summaryQuery(from, to, inn, sort, dir) + supervisorParam(view, supervisorId));
+    }
+
+    public byte[] summaryExport(String view, String format, Instant from, Instant to, String inn, String sort, String dir,
+                                Long supervisorId) {
         return getBytes("/api/summary/export?view=" + view + "&format=" + format + "&"
-                + summaryQuery(from, to, inn, sort, dir));
+                + summaryQuery(from, to, inn, sort, dir) + supervisorParam(view, supervisorId));
+    }
+
+    public static String supervisorParam(String view, Long supervisorId) {
+        return supervisorId == null || !"trade-points".equals(view) ? "" : "&supervisorId=" + supervisorId;
+    }
+
+    // ---------- Супервайзеры и точки монитора ЕСМ ----------
+
+    public List<Map<String, Object>> supervisors() {
+        return getList("/api/supervisors");
+    }
+
+    public JsonNode saveSupervisor(Long id, Map<String, Object> body) {
+        return id == null ? send("POST", "/api/supervisors", body) : send("PUT", "/api/supervisors/" + id, body);
+    }
+
+    public void deleteSupervisor(long id) {
+        send("DELETE", "/api/supervisors/" + id, null);
+    }
+
+    public JsonNode testSupervisorDm(long id) {
+        return send("POST", "/api/supervisors/" + id + "/test-dm", Map.of());
+    }
+
+    public JsonNode supervisorSettings() {
+        return getJson("/api/supervisors/settings");
+    }
+
+    public JsonNode saveSupervisorSettings(Map<String, Object> body) {
+        return send("PUT", "/api/supervisors/settings", body);
+    }
+
+    /** supervisorId: null — все ТТ, 0 — без супервайзера. */
+    public List<Map<String, Object>> pointAssignments(Long supervisorId) {
+        return getList("/api/trade-points/assignments" + (supervisorId == null ? "" : "?supervisorId=" + supervisorId));
+    }
+
+    public JsonNode assignPoints(List<Long> tradePointIds, Long supervisorId) {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("tradePointIds", tradePointIds);
+        body.put("supervisorId", supervisorId);
+        return send("POST", "/api/trade-points/assign", body);
+    }
+
+    public JsonNode esmImportStatus() {
+        return getJson("/api/trade-points/esm-import");
+    }
+
+    public JsonNode saveEsmImportSettings(Map<String, Object> body) {
+        return send("PUT", "/api/trade-points/esm-import/settings", body);
+    }
+
+    public JsonNode runEsmImport() {
+        return send("POST", "/api/trade-points/esm-import/run", Map.of());
+    }
+
+    public List<Map<String, Object>> esmPoints(boolean unmatchedOnly) {
+        return getList("/api/trade-points/esm-points" + (unmatchedOnly ? "?unmatched=true" : ""));
+    }
+
+    public JsonNode linkEsmPoint(long esmPointId, Long tradePointId) {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("tradePointId", tradePointId);
+        return send("POST", "/api/trade-points/esm-points/" + esmPointId + "/link", body);
+    }
+
+    /** Файл со списком точек (xlsx/csv) — multipart «file». */
+    public JsonNode importEsmFile(String filename, byte[] data) {
+        try {
+            String boundary = "----ofd" + java.util.UUID.randomUUID().toString().replace("-", "");
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            String safe = filename.replaceAll("[\\r\\n\"]", "_");
+            out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + safe
+                    + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.write(data);
+            out.write(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(trimSlash(config.getServerUrl())
+                            + "/api/trade-points/esm-import?full=false"))
+                    .timeout(Duration.ofSeconds(120))
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()));
+            if (config.getApiKey() != null && !config.getApiKey().isBlank()) {
+                b.header("X-Api-Key", config.getApiKey());
+            }
+            HttpResponse<String> resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() >= 400) {
+                String msg = resp.body();
+                try {
+                    JsonNode err = mapper.readTree(resp.body());
+                    if (err.hasNonNull("message")) {
+                        msg = err.get("message").asText();
+                    }
+                } catch (Exception ignored) {
+                }
+                throw new IllegalStateException("HTTP " + resp.statusCode() + ": " + msg);
+            }
+            return mapper.readTree(resp.body());
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Ошибка загрузки файла: " + e.getMessage(), e);
+        }
     }
 
     public JsonNode summaryMethod() {

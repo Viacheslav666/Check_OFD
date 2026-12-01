@@ -2,6 +2,7 @@ package ru.ofd.marking.service;
 
 import java.time.Instant;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ofd.marking.domain.entity.AlertState;
 import ru.ofd.marking.domain.repo.AlertStateRepository;
@@ -22,7 +23,11 @@ public class AlertMarker {
         return repo.existsByReceiptIdAndAlertKind(receiptId, IMMEDIATE);
     }
 
-    @Transactional
+    /**
+     * Отдельная транзакция: вызывается из afterCommit (PostCommit), где запись в «завершённую» транзакцию чека
+     * молча теряется — алерт тогда повторялся бы при каждом проходе pending().
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markSent(long receiptId) {
         if (alreadySent(receiptId)) {
             return;

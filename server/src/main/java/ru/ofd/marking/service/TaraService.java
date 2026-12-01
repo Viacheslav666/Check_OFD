@@ -1,5 +1,8 @@
 package ru.ofd.marking.service;
 
+import org.springframework.beans.factory.ObjectProvider;
+import ru.ofd.marking.supervisors.SupervisorNotifier;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -41,10 +44,11 @@ public class TaraService {
     private final MatrixSender matrix;
     private final SecretStore secrets;
     private final AlertMarker alerts;
+    private final ObjectProvider<SupervisorNotifier> notifier;
 
     public TaraService(TaraEngine engine, ReceiptTaraRepository taraRepository, ReceiptRepository receiptRepository,
                        SettingsService settings, PostCommit postCommit, OfdEventBus bus, MatrixSender matrix,
-                       SecretStore secrets, AlertMarker alerts) {
+                       SecretStore secrets, AlertMarker alerts, ObjectProvider<SupervisorNotifier> notifier) {
         this.engine = engine;
         this.taraRepository = taraRepository;
         this.receiptRepository = receiptRepository;
@@ -54,6 +58,7 @@ public class TaraService {
         this.matrix = matrix;
         this.secrets = secrets;
         this.alerts = alerts;
+        this.notifier = notifier;
     }
 
     @Transactional
@@ -88,6 +93,7 @@ public class TaraService {
                 && !alerts.alreadySent(receipt.getId());
         String immediateText = immediate ? immediateText(receipt, outcome) : null;
         long receiptId = receipt.getId();
+        Long tradePointId = receipt.getTradePoint() == null ? null : receipt.getTradePoint().getId();
         boolean markingEvent = !receipt.isHasMarkedGoods() || receipt.getItems().stream()
                 .anyMatch(i -> i.getSubjectType() != null && (i.getSubjectType() == 30 || i.getSubjectType() == 32));
         postCommit.run(() -> {
@@ -98,7 +104,7 @@ public class TaraService {
             if (markingEvent) {
                 bus.publish(OfdTopics.MARKING, key, markingBody(receipt));
             }
-            if (immediateText != null && sendImmediate(immediateText)) {
+            if (immediateText != null && sendImmediateFor(tradePointId, immediateText, receiptId)) {
                 alerts.markSent(receiptId);
             }
         });
@@ -127,6 +133,15 @@ public class TaraService {
         }
         log.info("Тара: пересчитано чеков {}", done);
         return done;
+    }
+
+    /** Срочный алерт по точке: в личку её супервайзеру или в общий чат (см. {@link SupervisorNotifier}). */
+    public boolean sendImmediateFor(Long tradePointId, String text, long receiptId) {
+        SupervisorNotifier n = notifier.getIfAvailable();
+        if (n == null) {
+            return sendImmediate(text);
+        }
+        return n.immediate(tradePointId, text, "receipt:" + receiptId);
     }
 
     public boolean sendImmediate(String text) {
