@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import ru.ofd.marking.IntegrationTestBase;
 import ru.ofd.marking.agents.AgentAdminService;
 import ru.ofd.marking.domain.TradePointKey;
@@ -30,6 +31,10 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 import ru.ofd.marking.service.ReceiptIngestService;
 import ru.ofd.marking.service.TaraReportService;
 
+/** Своя H2: общая mem:central живёт на весь процесс и ломает счётчики агентов в соседнем тесте. */
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:rdp-matrix;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"
+})
 class RdpAndMatrixApiTest extends IntegrationTestBase {
 
     @Autowired TestRestTemplate rest;
