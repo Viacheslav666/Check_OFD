@@ -109,7 +109,19 @@ public class AgentAdminService implements ApplicationRunner {
 
     /** Проверка связи из ЛК: health (только IP) + status (IP + токен). */
     public Map<String, Object> test(Long id) {
-        Agent a = find(id);
+        return probe(find(id));
+    }
+
+    /** Проверка связи по реквизитам из формы, без сохранения карточки. */
+    public Map<String, Object> testNew(AgentRequest r) {
+        Agent a = new Agent();
+        a.setEnabled(true);
+        apply(a, r == null ? null : new AgentRequest(r.name() == null || r.name().isBlank() ? "Новый агент" : r.name(),
+                r.host(), r.port(), r.useTls(), r.token(), true, null), true);
+        return probe(a);
+    }
+
+    private Map<String, Object> probe(Agent a) {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("agent", a.getName());
         res.put("url", a.baseUrl());

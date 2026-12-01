@@ -2,6 +2,7 @@ package ru.ofd.marking.web.api;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -60,8 +62,9 @@ public class TaraController {
         return reports.summary(p.from, p.to, inn, tradePointId);
     }
 
+    /** Список чеков с расхождением; общее число строк под фильтром — в заголовке X-Total-Count. class=pet_no_beer — ПЭТ без пива. */
     @GetMapping("/tara/receipts")
-    public List<Map<String, Object>> receipts(
+    public ResponseEntity<List<Map<String, Object>>> receipts(
             @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(value = "inn", required = false) String inn,
@@ -70,7 +73,21 @@ public class TaraController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "100") int size) {
         Period p = period(from, to);
-        return reports.receipts(p.from, p.to, inn, tradePointId, taraClass, page, Math.min(size, 500));
+        TaraReportService.ReceiptsPage result =
+                reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, page, Math.min(size, 500));
+        return ResponseEntity.ok()
+                .header("X-Total-Count", String.valueOf(result.total()))
+                .header("Access-Control-Expose-Headers", "X-Total-Count")
+                .body(result.items());
+    }
+
+    /** Почасовая сводка за день (часовой пояс центра): 24 строки и итог. */
+    @GetMapping("/tara/hourly")
+    public Map<String, Object> hourly(
+            @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(value = "inn", required = false) String inn) {
+        LocalDate day = date == null ? LocalDate.now(reports.zoneId()) : date;
+        return reports.hourly(day, inn);
     }
 
     @GetMapping("/tara/by-trade-point")

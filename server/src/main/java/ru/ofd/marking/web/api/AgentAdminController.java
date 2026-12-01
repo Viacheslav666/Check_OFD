@@ -49,6 +49,11 @@ public class AgentAdminController {
         admin.delete(id);
     }
 
+    @PostMapping("/admin/agents/test-new")
+    public Map<String, Object> testNew(@RequestBody AgentRequest r) {
+        return admin.testNew(r);
+    }
+
     @PostMapping("/admin/agents/{id}/test")
     public Map<String, Object> test(@PathVariable Long id) {
         return admin.test(id);

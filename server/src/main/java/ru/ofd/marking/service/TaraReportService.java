@@ -3,6 +3,8 @@ package ru.ofd.marking.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -26,6 +28,9 @@ import ru.ofd.marking.notify.MatrixTexts;
 
 @Service
 public class TaraReportService {
+
+    /** Псевдокласс фильтра: чек с ПЭТ и без пива (подмножество pet_over). */
+    public static final String PET_NO_BEER = "pet_no_beer";
 
     private static final DateTimeFormatter PERIOD = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withLocale(Locale.ROOT);
 
@@ -53,14 +58,25 @@ public class TaraReportService {
         body.put("petOver", t.petOver);
         body.put("beerOver", t.beerOver);
         body.put("unknownVolume", t.unknown);
+        body.put("petNoBeer", t.petNoBeer);
         body.put("petOverLiters", t.petOverLiters);
         body.put("beerOverLiters", t.beerOverLiters);
         return body;
     }
 
+    /** Страница списка расхождений и общее число строк под фильтром (для пагинации). */
+    public record ReceiptsPage(List<Map<String, Object>> items, long total, int page, int size) {
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> receipts(Instant from, Instant to, String inn, Long tradePointId,
                                               String taraClass, int page, int size) {
+        return receiptsPage(from, to, inn, tradePointId, taraClass, page, size).items();
+    }
+
+    @Transactional(readOnly = true)
+    public ReceiptsPage receiptsPage(Instant from, Instant to, String inn, Long tradePointId,
+                                     String taraClass, int page, int size) {
         List<Map<String, Object>> all = new ArrayList<>();
         for (Row row : rows(from, to, inn, tradePointId, taraClass)) {
             if ("none".equals(row.taraClass)) {
@@ -69,11 +85,51 @@ public class TaraReportService {
             all.add(row.toMap());
         }
         all.sort(Comparator.comparing((Map<String, Object> m) -> (Instant) m.get("docDateTime")).reversed());
-        int fromIdx = Math.max(0, page) * Math.max(1, size);
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, size);
+        int fromIdx = safePage * safeSize;
         if (fromIdx >= all.size()) {
-            return List.of();
+            return new ReceiptsPage(List.of(), all.size(), safePage, safeSize);
         }
-        return all.subList(fromIdx, Math.min(all.size(), fromIdx + Math.max(1, size)));
+        return new ReceiptsPage(new ArrayList<>(all.subList(fromIdx, Math.min(all.size(), fromIdx + safeSize))),
+                all.size(), safePage, safeSize);
+    }
+
+    /**
+     * Почасовая сводка за календарный день в часовом поясе центра: 24 строки (0–23) и итог.
+     * В каждой строке чеки с маркировкой и без, классы тары и отдельно «ПЭТ без пива».
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> hourly(LocalDate date, String inn) {
+        ZoneId zone = zone();
+        ZonedDateTime start = date.atStartOfDay(zone);
+        Instant from = start.toInstant();
+        Instant to = date.plusDays(1).atStartOfDay(zone).toInstant();
+        Totals[] buckets = new Totals[24];
+        for (int h = 0; h < 24; h++) {
+            buckets[h] = new Totals();
+        }
+        Totals day = new Totals();
+        for (Row row : rows(from, to, inn, null, null)) {
+            int hour = row.when.atZone(zone).getHour();
+            buckets[hour].add(row);
+            day.add(row);
+        }
+        List<Map<String, Object>> hours = new ArrayList<>();
+        for (int h = 0; h < 24; h++) {
+            Map<String, Object> m = buckets[h].toMap();
+            m.put("hour", h);
+            m.put("from", start.plusHours(h).toInstant());
+            m.put("to", start.plusHours(h + 1L).toInstant());
+            hours.add(m);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("date", date.toString());
+        body.put("zone", zone.getId());
+        body.put("inn", inn == null || inn.isBlank() ? null : inn);
+        body.put("hours", hours);
+        body.put("totals", day.toMap());
+        return body;
     }
 
     @Transactional(readOnly = true)
@@ -251,24 +307,7 @@ public class TaraReportService {
     private Totals totals(Instant from, Instant to, String inn, Long tradePointId) {
         Totals t = new Totals();
         for (Row row : rows(from, to, inn, tradePointId, null)) {
-            t.receipts++;
-            if (row.marked) {
-                t.marked++;
-            }
-            switch (row.taraClass) {
-                case "ok" -> t.ok++;
-                case "pet_over" -> {
-                    t.petOver++;
-                    t.petOverLiters = t.petOverLiters.add(row.pet.subtract(row.beer).max(BigDecimal.ZERO));
-                }
-                case "beer_over" -> {
-                    t.beerOver++;
-                    t.beerOverLiters = t.beerOverLiters.add(row.beer.subtract(row.pet).max(BigDecimal.ZERO));
-                }
-                case "unknown_volume" -> t.unknown++;
-                default -> {
-                }
-            }
+            t.add(row);
         }
         return t;
     }
@@ -284,7 +323,11 @@ public class TaraReportService {
             if (tradePointId != null && !tradePointId.equals(row.tradePointId)) {
                 continue;
             }
-            if (taraClass != null && !taraClass.isBlank() && !taraClass.equals(row.taraClass)) {
+            if (PET_NO_BEER.equals(taraClass)) {
+                if (!row.petNoBeer()) {
+                    continue;
+                }
+            } else if (taraClass != null && !taraClass.isBlank() && !taraClass.equals(row.taraClass)) {
                 continue;
             }
             if (!OperationKinds.inTaraDigest(row.operation, returns)) {
@@ -322,8 +365,48 @@ public class TaraReportService {
         long petOver;
         long beerOver;
         long unknown;
+        long petNoBeer;
         BigDecimal petOverLiters = BigDecimal.ZERO;
         BigDecimal beerOverLiters = BigDecimal.ZERO;
+
+        void add(Row row) {
+            receipts++;
+            if (row.marked) {
+                marked++;
+            }
+            if (row.petNoBeer()) {
+                petNoBeer++;
+            }
+            switch (row.taraClass) {
+                case "ok" -> ok++;
+                case "pet_over" -> {
+                    petOver++;
+                    petOverLiters = petOverLiters.add(row.pet.subtract(row.beer).max(BigDecimal.ZERO));
+                }
+                case "beer_over" -> {
+                    beerOver++;
+                    beerOverLiters = beerOverLiters.add(row.beer.subtract(row.pet).max(BigDecimal.ZERO));
+                }
+                case "unknown_volume" -> unknown++;
+                default -> {
+                }
+            }
+        }
+
+        Map<String, Object> toMap() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("receipts", receipts);
+            m.put("marked", marked);
+            m.put("plain", receipts - marked);
+            m.put("ok", ok);
+            m.put("petOver", petOver);
+            m.put("beerOver", beerOver);
+            m.put("petNoBeer", petNoBeer);
+            m.put("unknownVolume", unknown);
+            m.put("petOverLiters", petOverLiters);
+            m.put("beerOverLiters", beerOverLiters);
+            return m;
+        }
     }
 
     private static final class Row {
@@ -389,6 +472,11 @@ public class TaraReportService {
             return false;
         }
 
+        /** ПЭТ продан, а пива (разлива) в чеке нет совсем. */
+        boolean petNoBeer() {
+            return pet.signum() > 0 && beer.signum() == 0;
+        }
+
         Map<String, Object> toMap() {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("receiptId", id);
@@ -402,6 +490,7 @@ public class TaraReportService {
             m.put("saldoLiters", pet.subtract(beer));
             m.put("taraClass", taraClass);
             m.put("hasMarkedGoods", marked);
+            m.put("petWithoutBeer", petNoBeer());
             return m;
         }
     }
