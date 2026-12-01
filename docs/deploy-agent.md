@@ -15,7 +15,7 @@
 Готовый `ofd-agent-windows.zip` собирает workflow [Agent Windows](https://github.com/Viacheslav666/Check_OFD/actions/workflows/agent-windows.yml):
 
 1. Откройте последний зелёный запуск на ветке `feature/agents` (или на pull request в неё).
-2. Внизу страницы запуска — артефакт **ofd-agent-windows**. Срок хранения 14 дней.
+2. Внизу страницы запуска — артефакт **ofd-agent-windows** (~73 МБ, хранится 14 дней). GitHub отдаёт его своим zip: внутри лежит `ofd-agent-windows.zip`, его и распаковывайте на сервер.
 3. По тегу `v*` (например `v2.1.0`) тот же архив публикуется в [Releases](https://github.com/Viacheslav666/Check_OFD/releases). Тег в репозиторий ещё не ставился: пока архив только артефакт Actions.
 
 В архиве нет ключей ОФД, токенов и паролей. Состав: `ofd-agent.jar`, `jre\` (Java 21), `WinSW-x64.exe`, `ofd-agent.xml`, `Install-Agent.ps1`, `Update-Agent.ps1`, `Set-AgentAllowedIps.ps1`, `Uninstall-Agent.ps1`, `AgentCommon.ps1`, `agent.yml.example`, `README.txt`.

@@ -32,7 +32,7 @@ YAKOVLEV_POSITIONS=/путь/к/yakovlev-positions.csv \
 
 Готово в репозитории. На машину Яковлева в этой задаче агент не ставился.
 
-Скачать архив: последний зелёный запуск [Agent Windows](https://github.com/Viacheslav666/Check_OFD/actions/workflows/agent-windows.yml), артефакт **ofd-agent-windows** (14 дней). Релиз по тегу `v*` появится в [Releases](https://github.com/Viacheslav666/Check_OFD/releases) после того, как тег запушат. Сейчас тега нет, релиза пилота нет.
+Скачать архив: [запуск Agent Windows на этом PR](https://github.com/Viacheslav666/Check_OFD/actions/runs/46617400311), артефакт **ofd-agent-windows** (14 дней). Скачанный файл — обёртка GitHub: внутри `ofd-agent-windows.zip`. Следующие сборки — на странице [workflow](https://github.com/Viacheslav666/Check_OFD/actions/workflows/agent-windows.yml). Релиз по тегу `v*` появится в [Releases](https://github.com/Viacheslav666/Check_OFD/releases) после того, как тег запушат. Сейчас тега нет, релиза пилота нет.
 
 Пошаговая установка, проверка `http://<IP>:18500/agent/v1/health` и правило брандмауэра — [`deploy-agent.md`](deploy-agent.md). Для этого пилота:
 
