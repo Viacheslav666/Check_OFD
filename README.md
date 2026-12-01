@@ -237,3 +237,7 @@ mvn clean verify
 
 `receipts-info`: не чаще 1 запроса / 2 с на агента, окно ≤ 30 суток, глубина 90 суток.
 Метод: `/api/integration/v2/inn/{ИНН}/kkt/{РНМ}/receipts-info?dateFrom&dateTo&AuthToken`.
+
+## Супервайзеры
+
+Группировка ТТ по супервайзерам, уведомления о проблемных точках в личку Matrix и связь с точками монитора ЕСМ — [docs/supervisors.md](docs/supervisors.md).

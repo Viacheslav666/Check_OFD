@@ -18,6 +18,8 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+    # Ветки добавляют миграции независимо (V5 — агенты, V6 — супервайзеры): разрешаем применить пропущенную позже.
+    out-of-order: true
 
 management:
   endpoints:

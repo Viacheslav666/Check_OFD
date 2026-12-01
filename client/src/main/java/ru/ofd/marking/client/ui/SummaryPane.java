@@ -36,6 +36,7 @@ public class SummaryPane {
     /** ключ;заголовок;ширина */
     static final List<String[]> POINT_COLUMNS = List.of(
             c("rank", "Место", 60), c("tradePoint", "Торговая точка", 330), c("orgName", "Юрлицо", 150),
+            c("supervisorName", "Супервайзер", 130),
             c("kkts", "ККТ", 135), c("receipts", "Чеков", 70), c("markedReceipts", "С маркой", 80),
             c("markedReceiptsPercent", "С маркой, %", 90), c("markedGroupItems", "Поз. марк. групп", 115),
             c("unmarkedItems", "Без марки", 80), c("unmarkedPercent", "Доля без марки, %", 125),
@@ -49,6 +50,14 @@ public class SummaryPane {
             c("unmarkedItems", "Без марки", 80), c("unmarkedPercent", "Доля без марки, %", 125),
             c("beerUnmarked", "Пиво без марки", 105), c("petOver", "Лишняя тара", 90),
             c("beerOver", "Пива > тары", 90), c("revenueRub", "Выручка, ₽", 110));
+
+    /** id: null — все, 0 — без супервайзера. */
+    record SupOption(Long id, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     record OrgOption(String inn, String label) {
         @Override
@@ -66,6 +75,7 @@ public class SummaryPane {
     private final DatePicker fromPicker = new DatePicker();
     private final DatePicker toPicker = new DatePicker();
     private final ComboBox<OrgOption> org = new ComboBox<>();
+    private final ComboBox<SupOption> supervisor = new ComboBox<>();
     private final ComboBox<String> order = new ComboBox<>();
     private final TableView<Map<String, Object>> table = new TableView<>();
     private final Label hint = new Label();
@@ -113,6 +123,14 @@ public class SummaryPane {
         org.getItems().setAll(new OrgOption("", "Все юрлица"));
         org.getSelectionModel().selectFirst();
         org.setPrefWidth(220);
+        supervisor.getItems().setAll(new SupOption(null, "Все супервайзеры"));
+        supervisor.getSelectionModel().selectFirst();
+        supervisor.setPrefWidth(180);
+        supervisor.setOnAction(e -> {
+            if (!updatingSupervisors) {
+                refresh();
+            }
+        });
         order.getItems().setAll("Сначала худшие", "Сначала лучшие");
         order.getSelectionModel().selectFirst();
         order.setOnAction(e -> refresh());
@@ -126,7 +144,8 @@ public class SummaryPane {
 
         HBox toggle = new HBox(0, byOrg, byPoint);
         HBox filters = new HBox(8, toggle, sep(), new Label("Период с"), fromPicker, new Label("по"), toPicker,
-                new Label("Юрлицо"), org, new Label("Порядок"), order, show, sep(), excel, csv);
+                new Label("Юрлицо"), org, new Label("Супервайзер"), supervisor, new Label("Порядок"), order, show,
+                sep(), excel, csv);
         filters.setAlignment(Pos.CENTER_LEFT);
         hint.getStyleClass().add("hint");
         hint.setWrapText(true);
@@ -182,6 +201,31 @@ public class SummaryPane {
         return d.plusDays(1).atStartOfDay(ZONE).toInstant();
     }
 
+    Long supervisorId() {
+        SupOption o = supervisor.getValue();
+        return o == null ? null : o.id();
+    }
+
+    private boolean updatingSupervisors;
+
+    private void updateSupervisors(List<Map<String, Object>> list) {
+        Long selected = supervisorId();
+        List<SupOption> options = new ArrayList<>();
+        options.add(new SupOption(null, "Все супервайзеры"));
+        options.add(new SupOption(0L, "Без супервайзера"));
+        for (Map<String, Object> s : list) {
+            options.add(new SupOption(((Number) s.get("id")).longValue(), String.valueOf(s.get("name"))));
+        }
+        updatingSupervisors = true;
+        try {
+            supervisor.getItems().setAll(options);
+            supervisor.getSelectionModel().select(options.stream()
+                    .filter(o -> java.util.Objects.equals(o.id(), selected)).findFirst().orElse(options.get(0)));
+        } finally {
+            updatingSupervisors = false;
+        }
+    }
+
     String inn() {
         OrgOption o = org.getValue();
         return o == null ? "" : o.inn();
@@ -193,8 +237,16 @@ public class SummaryPane {
         Instant to = to();
         String inn = inn();
         String dir = dir();
+        Long sup = supervisorId();
         MainView.runAsync(() -> {
-            List<Map<String, Object>> rows = api.summary(view, from, to, inn, null, dir);
+            List<Map<String, Object>> rows = api.summary(view, from, to, inn, null, dir, sup);
+            List<Map<String, Object>> sups;
+            try {
+                sups = api.supervisors();
+            } catch (Exception e) {
+                sups = null;   // старый центр без супервайзеров
+            }
+            List<Map<String, Object>> supList = sups;
             List<Map<String, Object>> orgs = VIEW_ORGS.equals(view) && inn.isBlank()
                     ? rows : api.summary(VIEW_ORGS, from, to, null, null, null);
             String method = null;
@@ -209,6 +261,10 @@ public class SummaryPane {
             String methodText = method;
             Platform.runLater(() -> {
                 updateOrgs(orgs);
+                if (supList != null) {
+                    updateSupervisors(supList);
+                }
+                supervisor.setDisable(VIEW_ORGS.equals(view));
                 setColumns(VIEW_ORGS.equals(view) ? ORG_COLUMNS : POINT_COLUMNS);
                 table.getSortOrder().clear();
                 table.setItems(FXCollections.observableArrayList(rows));
@@ -278,7 +334,7 @@ public class SummaryPane {
                     }
                 }
             });
-            if (!"tradePoint".equals(key) && !"orgName".equals(key) && !"kkts".equals(key)) {
+            if (!"tradePoint".equals(key) && !"orgName".equals(key) && !"kkts".equals(key) && !"supervisorName".equals(key)) {
                 col.setStyle("-fx-alignment: CENTER-RIGHT;");
             }
             table.getColumns().add(col);
@@ -335,9 +391,10 @@ public class SummaryPane {
         Instant to = to();
         String inn = inn();
         String dir = dir();
+        Long sup = supervisorId();
         MainView.runAsync(() -> {
             try {
-                Files.write(file.toPath(), api.summaryExport(view, format, from, to, inn, null, dir));
+                Files.write(file.toPath(), api.summaryExport(view, format, from, to, inn, null, dir, sup));
                 Platform.runLater(() -> statusLabel.setText("Экспорт: " + file.getName()));
             } catch (Exception ex) {
                 Platform.runLater(() -> statusLabel.setText("Экспорт ошибка: " + ex.getMessage()));
