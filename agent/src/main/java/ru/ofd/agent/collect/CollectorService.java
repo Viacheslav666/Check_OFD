@@ -5,7 +5,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import ru.ofd.agent.config.AgentProperties;
 import ru.ofd.agent.config.OfdProperties;
 import ru.ofd.agent.ofd.OfdApiClient;
+import ru.ofd.agent.orgs.OrgNameService;
 import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentStatusDto;
 import ru.ofd.marking.contract.OfdLag;
@@ -30,12 +33,13 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 public class CollectorService {
 
     private static final Logger log = LoggerFactory.getLogger(CollectorService.class);
-    public static final String VERSION = "2.1.0";
+    public static final String VERSION = "2.2.0";
 
     private final OfdApiClient ofd;
     private final OfdProperties ofdProps;
     private final AgentProperties agentProps;
     private final AgentStore store;
+    private final OrgNameService orgNames;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicReference<Instant> lastStartedAt = new AtomicReference<>();
@@ -44,11 +48,13 @@ public class CollectorService {
     private final AtomicReference<String> lastError = new AtomicReference<>();
     private final AtomicLong lastInserted = new AtomicLong();
 
-    public CollectorService(OfdApiClient ofd, OfdProperties ofdProps, AgentProperties agentProps, AgentStore store) {
+    public CollectorService(OfdApiClient ofd, OfdProperties ofdProps, AgentProperties agentProps, AgentStore store,
+                            OrgNameService orgNames) {
         this.ofd = ofd;
         this.ofdProps = ofdProps;
         this.agentProps = agentProps;
         this.store = store;
+        this.orgNames = orgNames;
     }
 
     public boolean isRunning() {
@@ -73,6 +79,7 @@ public class CollectorService {
         lastStartedAt.set(Instant.now());
         long inserted = 0;
         StringBuilder errors = new StringBuilder();
+        Map<String, List<OfdKktDto>> kktsByInn = new LinkedHashMap<>();
         try {
             Instant now = Instant.now();
             for (String inn : ofdProps.getInns()) {
@@ -80,21 +87,24 @@ public class CollectorService {
                 try {
                     kkts = ofd.listKkts(inn);
                 } catch (Exception e) {
-                    log.error("ИНН {}: не удалось получить список ККТ: {}", inn, e.getMessage());
-                    errors.append("ИНН ").append(inn).append(": ").append(e.getMessage()).append("; ");
+                    log.error("{}: не удалось получить список ККТ: {}", orgNames.label(inn), e.getMessage());
+                    errors.append(orgNames.label(inn)).append(": ").append(e.getMessage()).append("; ");
                     continue;
                 }
+                kktsByInn.put(inn, kkts);
                 for (OfdKktDto k : kkts) {
                     if (k.getKktRegId() == null || k.getKktRegId().isBlank()) continue;
                     store.upsertKkt(inn, k);
                     try {
                         inserted += collectKkt(inn, k.getKktRegId(), now);
                     } catch (Exception e) {
-                        log.error("ККТ {}: ошибка сбора: {}", k.getKktRegId(), e.getMessage());
-                        errors.append("ККТ ").append(k.getKktRegId()).append(": ").append(e.getMessage()).append("; ");
+                        log.error("{}, ККТ {}: ошибка сбора: {}", orgNames.label(inn), k.getKktRegId(), e.getMessage());
+                        errors.append(orgNames.label(inn)).append(", ККТ ").append(k.getKktRegId()).append(": ")
+                                .append(e.getMessage()).append("; ");
                     }
                 }
             }
+            orgNames.lookupMissing(kktsByInn);
             int purged = store.purgeOlderThan(now.minus(agentProps.getRetentionDays(), ChronoUnit.DAYS));
             if (purged > 0) {
                 log.info("Удалено {} чеков старше {} дней", purged, agentProps.getRetentionDays());
@@ -139,6 +149,9 @@ public class CollectorService {
                             rnm, receipts.size(), ofdProps.getTruncationWarnThreshold());
                 }
                 for (OfdReceiptDto r : receipts) {
+                    if (r.getUser() != null && !r.getUser().isBlank() && !orgNames.hasName(inn)) {
+                        orgNames.remember(inn, r.getUser(), "receipt");
+                    }
                     String rawId = r.getDocRawId() != null && !r.getDocRawId().isBlank() ? r.getDocRawId() : r.getId();
                     if (rawId == null || rawId.isBlank()) continue;
                     if (r.getKktRegNumber() == null) r.setKktRegNumber(rnm);
@@ -192,6 +205,14 @@ public class CollectorService {
                 store.collectedUpTo(),
                 Instant.now(),
                 OfdLag.median(store.lagSecondsSince(Instant.now().minus(1, ChronoUnit.DAYS))),
-                OfdLag.p95(store.lagSecondsSince(Instant.now().minus(1, ChronoUnit.DAYS))));
+                OfdLag.p95(store.lagSecondsSince(Instant.now().minus(1, ChronoUnit.DAYS))),
+                agentId(),
+                orgNames.orgs());
+    }
+
+    /** Постоянный ID: agent.id из agent.yml, а если его нет — ID локальной БД. */
+    public String agentId() {
+        String id = agentProps.getId();
+        return id == null || id.isBlank() ? store.instanceId() : id.trim();
     }
 }

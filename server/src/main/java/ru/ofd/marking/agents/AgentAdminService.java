@@ -15,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ru.ofd.marking.config.CentralProperties;
+import ru.ofd.marking.contract.AgentOrgDto;
 import ru.ofd.marking.contract.AgentStatusDto;
+import ru.ofd.marking.service.OrgNameRegistry;
 import ru.ofd.marking.domain.entity.Agent;
 import ru.ofd.marking.domain.repo.AgentRepository;
 import ru.ofd.marking.domain.repo.KktRepository;
@@ -39,9 +41,12 @@ public class AgentAdminService implements ApplicationRunner {
     private final CentralProperties props;
     private final ObjectMapper mapper;
     private final SecretStore secrets;
+    private final OrgNameRegistry orgNames;
 
     public AgentAdminService(AgentRepository repo, KktRepository kktRepository, ReceiptRepository receiptRepository,
-                             AgentHttpClient client, CentralProperties props, ObjectMapper mapper, SecretStore secrets) {
+                             AgentHttpClient client, CentralProperties props, ObjectMapper mapper, SecretStore secrets,
+                             OrgNameRegistry orgNames) {
+        this.orgNames = orgNames;
         this.repo = repo;
         this.kktRepository = kktRepository;
         this.receiptRepository = receiptRepository;
@@ -224,6 +229,7 @@ public class AgentAdminService implements ApplicationRunner {
         Instant upTo = st == null ? null : st.collectedUpTo();
         Long lag = upTo == null ? null : Math.max(0, Duration.between(upTo, now).toMinutes());
         String token = a.getToken() == null ? "" : a.getToken();
+        List<AgentOrgDto> orgs = orgNames.withNames(st == null ? List.of() : st.orgsOrInns());
         return new AgentView(a.getId(), a.getName(), a.getHost(), a.getPort(), a.isUseTls(), a.isEnabled(), a.getComment(),
                 !token.isEmpty(), token.length() >= 4 ? "…" + token.substring(token.length() - 4) : "", a.baseUrl(),
                 state, online, a.getLastPollAt(), a.getLastSuccessAt(), a.getLastError(), a.getConsecutiveFailures(),
@@ -233,7 +239,8 @@ public class AgentAdminService implements ApplicationRunner {
                 st == null ? null : st.collecting(),                 st == null ? null : st.lastCollectSuccessAt(),
                 st == null ? null : st.lastCollectError(), upTo, lag,
                 a.getRdpHost(), a.getRdpLogin(), a.isRdpPasswordSet(),
-                st == null ? null : st.ofdLagMedianSeconds(), st == null ? null : st.ofdLagP95Seconds());
+                st == null ? null : st.ofdLagMedianSeconds(), st == null ? null : st.ofdLagP95Seconds(),
+                a.getAgentUid(), orgs, AgentOrgDto.joinNames(orgs));
     }
 
     private Agent find(Long id) {

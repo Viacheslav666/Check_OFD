@@ -42,9 +42,12 @@ public class TaraReportService {
     private final SettingsService settings;
     private final ObjectProvider<TradePointRatingService> rating;
 
+    private final OrgNameRegistry orgNames;
+
     public TaraReportService(ReceiptTaraRepository taraRepository, ReceiptItemRepository items,
                              PetVolumeRuleRepository volumeRules, SettingsService settings,
-                             ObjectProvider<TradePointRatingService> rating) {
+                             ObjectProvider<TradePointRatingService> rating, OrgNameRegistry orgNames) {
+        this.orgNames = orgNames;
         this.taraRepository = taraRepository;
         this.items = items;
         this.volumeRules = volumeRules;
@@ -87,7 +90,9 @@ public class TaraReportService {
             if ("none".equals(row.taraClass)) {
                 continue;
             }
-            all.add(row.toMap());
+            Map<String, Object> m = row.toMap();
+            m.put("orgName", orgNames.label(row.inn));
+            all.add(m);
         }
         all.sort(Comparator.comparing((Map<String, Object> m) -> (Instant) m.get("docDateTime")).reversed());
         int safePage = Math.max(0, page);
@@ -214,6 +219,7 @@ public class TaraReportService {
             }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("inn", m[0]);
+            row.put("orgName", orgNames.label(m[0]));
             row.put("name", m[1]);
             row.put("priceRubles", rubles.setScale(2, RoundingMode.HALF_UP));
             row.put("receipts", e.getValue()[0]);
@@ -239,7 +245,7 @@ public class TaraReportService {
             }
         }
         for (var e : byInn.entrySet()) {
-            inns.add(new MatrixTexts.InnRow(e.getKey(), e.getValue()[0], e.getValue()[1]));
+            inns.add(new MatrixTexts.InnRow(e.getKey(), orgNames.name(e.getKey()), e.getValue()[0], e.getValue()[1]));
         }
         List<MatrixTexts.TaraHit> largest = largest(from, to, null, 5);
         String label = PERIOD.format(from.atZone(zone)) + "–" + PERIOD.format(to.atZone(zone));

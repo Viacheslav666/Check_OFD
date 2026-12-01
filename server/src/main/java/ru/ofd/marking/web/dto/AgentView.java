@@ -8,6 +8,7 @@ import java.util.List;
  *
  * @param state ONLINE | OFFLINE | ERROR | DISABLED | NEW
  * @param pendingOnAgent сколько записей на агенте ещё не забрано центром (agentMaxSeq − lastCursor)
+ * @param orgs     юрлица агента: ИНН и название из ОФД; orgsText — названия через запятую (ИНН — если названия нет)
  * @param lagMinutes на сколько минут данные агента отстают от текущего времени (по collectedUpTo агента)
  */
 public record AgentView(
@@ -20,5 +21,6 @@ public record AgentView(
         String agentVersion, String agentMode, List<String> inns, Boolean agentCollecting,
         Instant agentLastCollectSuccessAt, String agentLastCollectError, Instant collectedUpTo, Long lagMinutes,
         String rdpHost, String rdpLogin, boolean rdpPasswordSet,
-        Long ofdLagMedianSeconds, Long ofdLagP95Seconds) {
+        Long ofdLagMedianSeconds, Long ofdLagP95Seconds,
+        String agentUid, List<ru.ofd.marking.contract.AgentOrgDto> orgs, String orgsText) {
 }

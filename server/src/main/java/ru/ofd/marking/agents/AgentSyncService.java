@@ -1,5 +1,6 @@
 package ru.ofd.marking.agents;
 
+import ru.ofd.marking.service.OrgNameRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
@@ -46,6 +47,7 @@ public class AgentSyncService {
     private final CentralProperties props;
     private final TransactionTemplate tx;
     private final ObjectMapper mapper;
+    private final OrgNameRegistry orgNames;
     private final ExecutorService pool;
     /** Запись в БД — последовательно, чтобы параллельные агенты не создавали одну ТТ/чек дважды. */
     private final Object writeLock = new Object();
@@ -56,7 +58,8 @@ public class AgentSyncService {
 
     public AgentSyncService(AgentRepository agentRepository, AgentHttpClient client, TradePointService tradePointService,
                             ReceiptIngestService ingestService, CentralProperties props, TransactionTemplate tx,
-                            ObjectMapper mapper) {
+                            ObjectMapper mapper, OrgNameRegistry orgNames) {
+        this.orgNames = orgNames;
         this.agentRepository = agentRepository;
         this.client = client;
         this.tradePointService = tradePointService;
@@ -183,7 +186,12 @@ public class AgentSyncService {
                 cursor = 0;
             }
             final long startCursor = cursor;
+            orgNames.rememberAll(st.orgs());
             update(agentId, x -> {
+                if (x.getAgentUid() == null && st.agentId() != null && !st.agentId().isBlank()
+                        && agentRepository.findByAgentUid(st.agentId()).isEmpty()) {
+                    x.setAgentUid(st.agentId());
+                }
                 x.setAgentInstanceId(st.instanceId());
                 x.setLastCursor(startCursor);
                 x.setLastStatusJson(json(st));

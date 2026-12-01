@@ -22,6 +22,8 @@ spring:
 
 agent:
   name: ${AGENT_NAME:ofd-agent}
+  # Постоянный ID агента (GUID); задаёт установщик. Пусто — ID локальной БД
+  id: ${AGENT_ID:}
   # Токен центра (≥16 символов). Пусто — сгенерируется в ${agent.data-dir}/agent-token.txt
   token: ${AGENT_TOKEN:}
   # IP центрального приложения (через запятую, допускается CIDR: 10.10.50.0/24)

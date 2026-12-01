@@ -15,7 +15,16 @@ public final class MatrixTexts {
     private MatrixTexts() {
     }
 
-    public record InnRow(String inn, long receipts, long marked) {
+    /** name — название юрлица из ОФД; без него в тексте будет «ИНН …». */
+    public record InnRow(String inn, String name, long receipts, long marked) {
+        public InnRow(String inn, long receipts, long marked) {
+            this(inn, null, receipts, marked);
+        }
+
+        public String label() {
+            if (name != null && !name.isBlank()) return name;
+            return inn == null || inn.isBlank() ? "?" : "ИНН " + inn;
+        }
     }
 
     public record TaraHit(String when, String tradePoint, Long docNumber, BigDecimal beer, BigDecimal pet, String taraClass) {
@@ -60,7 +69,7 @@ public final class MatrixTexts {
             sb.append("По юрлицам:\n");
             for (InnRow row : h.byInn) {
                 long plain = row.receipts - row.marked;
-                sb.append("- ").append(row.inn == null ? "?" : row.inn)
+                sb.append("- ").append(row.label())
                         .append(": ").append(row.receipts).append(" чеков, с маркой ")
                         .append(row.marked).append(", без ").append(plain).append('\n');
             }

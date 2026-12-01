@@ -13,3 +13,5 @@ ofd-env.bat
 *.xlsx
 .DS_Store
 client/dependency-reduced-pom.xml
+installer/windows/payload/
+installer/windows/output/

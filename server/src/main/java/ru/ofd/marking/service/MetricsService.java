@@ -32,10 +32,14 @@ public class MetricsService {
     private final TradePointRepository tradePointRepository;
     private final SettingsService settingsService;
 
+    private final OrgNameRegistry orgNames;
+
     public MetricsService(ReceiptRepository receiptRepository,
                           ReceiptItemRepository itemRepository,
                           TradePointRepository tradePointRepository,
-                          SettingsService settingsService) {
+                          SettingsService settingsService,
+                          OrgNameRegistry orgNames) {
+        this.orgNames = orgNames;
         this.receiptRepository = receiptRepository;
         this.itemRepository = itemRepository;
         this.tradePointRepository = tradePointRepository;
@@ -147,7 +151,7 @@ public class MetricsService {
                 r.getTradePoint().getId(), r.getTradePoint().getDisplayName(),
                 r.getFnNumber(), r.getDocNumber(), r.getDocShiftNumber(), r.getReceiptNumber(),
                 r.getDocDateTime(), r.getCDateUtc(), r.getTotalSumKopecks(),
-                r.getFiscalSign(), r.isHasMarkedGoods(), items);
+                r.getFiscalSign(), r.isHasMarkedGoods(), items, orgNames.label(r.getUserInn()));
     }
 
     private ReceiptSummaryDto toSummary(Receipt r) {

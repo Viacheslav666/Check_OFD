@@ -99,6 +99,11 @@ public class ApiClient {
         send("DELETE", "/api/admin/agents/" + id, null);
     }
 
+    /** «Добавить агента из файла»: содержимое agent-registration.json (центр проверит файл и связь с агентом). */
+    public JsonNode importAgent(JsonNode registration) {
+        return send("POST", "/api/admin/agents/import", registration);
+    }
+
     public JsonNode testAgent(long id) {
         return send("POST", "/api/admin/agents/" + id + "/test", null);
     }

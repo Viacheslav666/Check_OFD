@@ -42,7 +42,7 @@ public class AgentsPane {
     public BorderPane build() {
         MainView.setupColumns(table, "name:Агент", "baseUrl:Адрес", "stateRu:Состояние", "lastSuccessAt:Последний опрос",
                 "lagMinutes:Отставание, мин", "pendingOnAgent:Не забрано", "receiptsInCentral:Чеков в центре",
-                "kktsInCentral:ККТ", "innsText:ИНН", "agentMode:Режим", "lastErrorText:Ошибка");
+                "kktsInCentral:ККТ", "orgsLabel:Юрлица", "agentMode:Режим", "lastErrorText:Ошибка");
         table.getSelectionModel().selectedItemProperty().addListener((obs, o, row) -> fill(row));
 
         name.setPromptText("например, РДП Самара");
@@ -68,6 +68,10 @@ public class AgentsPane {
         name.setPrefWidth(260);
         host.setPrefWidth(260);
 
+        Button fromFile = new Button("Добавить агента из файла…");
+        fromFile.setTooltip(new Tooltip("Файл agent-registration.json: установщик агента кладёт его на рабочий стол "
+                + "и в папку агента. Ключа ОФД в нём нет."));
+        fromFile.setOnAction(e -> importFromFile());
         Button add = new Button("Новый");
         add.setOnAction(e -> clear());
         Button save = new Button("Сохранить");
@@ -89,7 +93,7 @@ public class AgentsPane {
         }));
         Button refreshBtn = new Button("Обновить");
         refreshBtn.setOnAction(e -> refresh());
-        HBox buttons = new HBox(8, add, save, del, new Separator(), test, poll, reset, refreshBtn);
+        HBox buttons = new HBox(8, fromFile, add, save, del, new Separator(), test, poll, reset, refreshBtn);
 
         details.setEditable(false);
         details.setPrefRowCount(7);
@@ -117,8 +121,7 @@ public class AgentsPane {
             List<Map<String, Object>> rows = api.agents();
             for (Map<String, Object> r : rows) {
                 r.put("stateRu", stateRu(String.valueOf(r.get("state"))));
-                Object inns = r.get("inns");
-                r.put("innsText", inns instanceof List<?> l ? String.join(", ", l.stream().map(String::valueOf).toList()) : "");
+                r.put("orgsLabel", orgsLabel(r));
                 Object err = r.get("lastError");
                 r.put("lastErrorText", err == null ? "" : err);
             }
@@ -131,6 +134,70 @@ public class AgentsPane {
                 }
             });
         });
+    }
+
+    /** Юрлица агента для людей: названия из ОФД; ИНН — только если названия нет. */
+    @SuppressWarnings("unchecked")
+    static String orgsLabel(Map<String, Object> r) {
+        Object text = r.get("orgsText");
+        if (text != null && !String.valueOf(text).isBlank()) return String.valueOf(text);
+        Object inns = r.get("inns");
+        if (inns instanceof List<?> l && !l.isEmpty()) {
+            return String.join(", ", l.stream().map(i -> "ИНН " + i).toList());
+        }
+        return "";
+    }
+
+    private void importFromFile() {
+        javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+        fc.setTitle("Файл регистрации агента (agent-registration.json)");
+        fc.getExtensionFilters().addAll(
+                new javafx.stage.FileChooser.ExtensionFilter("Файл регистрации агента", "*.json"),
+                new javafx.stage.FileChooser.ExtensionFilter("Все файлы", "*.*"));
+        java.io.File f = fc.showOpenDialog(table.getScene() == null ? null : table.getScene().getWindow());
+        if (f == null) return;
+        details.setText("Проверяем файл и связь с агентом…");
+        MainView.runAsync(() -> {
+            String text = java.nio.file.Files.readString(f.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+            if (text.startsWith("\uFEFF")) text = text.substring(1);
+            JsonNode reg;
+            try {
+                reg = new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Это не JSON. Нужен файл agent-registration.json с компьютера агента");
+            }
+            JsonNode res = api.importAgent(reg);
+            Platform.runLater(() -> {
+                editingId = res.path("agent").path("id").asLong();
+                details.setText(importSummary(res));
+                statusLabel.setText((res.path("created").asBoolean() ? "Агент добавлен: «" : "Агент обновлён: «")
+                        + res.path("agent").path("name").asText() + "»");
+            });
+            refresh();
+        });
+    }
+
+    static String importSummary(JsonNode res) {
+        StringBuilder sb = new StringBuilder();
+        JsonNode a = res.path("agent");
+        sb.append(res.path("created").asBoolean() ? "Добавлен новый агент «" : "Обновлён агент «")
+                .append(a.path("name").asText()).append("», адрес ").append(a.path("baseUrl").asText()).append('\n');
+        String orgs = res.path("orgsText").asText("");
+        if (!orgs.isBlank()) sb.append("Юрлица: ").append(orgs).append('\n');
+        JsonNode test = res.path("test");
+        if (test.path("ok").asBoolean(false)) {
+            sb.append("Связь: OK (агент отвечает, токен подходит)\n");
+        } else if (test.path("reachable").asBoolean(false)) {
+            sb.append("Связь: агент отвечает, но запрос статуса не прошёл: ").append(test.path("error").asText()).append('\n');
+        } else {
+            sb.append("Связь: агент не отвечает: ").append(test.path("error").asText()).append('\n');
+        }
+        for (JsonNode t : res.path("triedAddresses")) {
+            sb.append("  ").append(t.path("address").asText()).append(" — ")
+                    .append(t.path("reachable").asBoolean() ? "отвечает" : "нет ответа").append('\n');
+        }
+        for (JsonNode w : res.path("warnings")) sb.append("Внимание: ").append(w.asText()).append('\n');
+        return sb.toString();
     }
 
     static String stateRu(String s) {
