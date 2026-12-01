@@ -1,0 +1,51 @@
+name: Agent Windows
+
+on:
+  pull_request:
+    branches: [feature/agents, main]
+  push:
+    branches: [feature/agents, main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Package agent zip
+        run: bash scripts/package-agent-windows.sh
+      - name: Upload agent zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ofd-agent-windows
+          path: dist/ofd-agent-windows.zip
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download agent zip
+        uses: actions/download-artifact@v4
+        with:
+          name: ofd-agent-windows
+          path: artifacts
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/ofd-agent-windows.zip
+          make_latest: false
+          body: |
+            Архив агента для Windows Server 2019: ofd-agent.jar, Java 21, WinSW, скрипты установки и пример agent.yml.
+            Ключей ОФД и токенов в архиве нет. Установка: docs/deploy-agent.md.

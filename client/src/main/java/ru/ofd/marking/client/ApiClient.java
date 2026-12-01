@@ -150,6 +150,10 @@ public class ApiClient {
         return send("PUT", "/api/admin/integrations", body);
     }
 
+    public JsonNode matrixTest() {
+        return send("POST", "/api/admin/integrations/matrix-test", Map.of());
+    }
+
     private JsonNode send(String method, String path, Object body) {
         try {
             String json = body == null ? "{}" : mapper.writeValueAsString(body);

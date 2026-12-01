@@ -59,10 +59,15 @@ class VolumeReconcilerTest {
 
     @Test
     void matchingVolumesAreOk() {
+        assertThat(reconcile(List.of(line("витязь", 90, 1), line("пэт бут", 18, 1))).taraClass()).isEqualTo(TaraClass.OK);
+        assertThat(reconcile(List.of(line("пиво витязь", 70, 1))).taraClass()).isEqualTo(TaraClass.NONE);
         assertThat(reconcile(List.of(line("жигулевское", 90, 1), line("пэт бут", 18, 1))).taraClass()).isEqualTo(TaraClass.OK);
         assertThat(reconcile(List.of(line("венское 5", 90, "1.5"), line("пэт бутл", 21, 1))).taraClass()).isEqualTo(TaraClass.OK);
         assertThat(reconcile(List.of(line("стаут 3", 90, 3), line("пэт бутл", 21, 2))).taraClass()).isEqualTo(TaraClass.OK);
         assertThat(reconcile(List.of(line("пасека", 90, 3), line("пэт бут", 24, 1))).taraClass()).isEqualTo(TaraClass.OK);
+        // 5,2 л и две бутылки (2+3 л): разница ровно 0,2 = допуск. Десятичное «≤» — ok.
+        assertThat(reconcile(List.of(line("бочонок", 100, "5.2"), line("пэт бут", 24, 1), line("пэт бут", 21, 1)))
+                .taraClass()).isEqualTo(TaraClass.OK);
         TaraOutcome near = reconcile(List.of(line("жигулевское", 90, "1.05"), line("пэт бут", 18, 1)));
         assertThat(near.taraClass()).isEqualTo(TaraClass.OK);
         TaraOutcome far = reconcile(List.of(line("жигулевское", 90, "1.2"), line("пэт бут", 18, 1)));
@@ -92,34 +97,90 @@ class VolumeReconcilerTest {
     }
 
     @Test
-    void fullYakovlevExportMatches2127_185_207() throws Exception {
-        Path csv = Path.of("src/test/resources/tara/yakovlev-positions.csv");
-        Assumptions.assumeTrue(Files.isRegularFile(csv),
-                "Полная выгрузка позиций Яковлева в репозиторий не входила");
+    void fullYakovlevExportMatchesDecimalClasses() throws Exception {
+        Path csv = yakovlevCsv();
+        Assumptions.assumeTrue(csv != null && Files.isRegularFile(csv),
+                "Репозиторий публичный: CSV не коммитится. Задайте YAKOVLEV_POSITIONS на файл doc;name;price;qty");
         Map<String, List<TaraLine>> byDoc = new LinkedHashMap<>();
-        for (String line : Files.readAllLines(csv)) {
-            if (line.isBlank() || line.startsWith("doc")) {
+        List<String[]> rows = readSemicolon(Files.readString(csv));
+        for (String[] p : rows) {
+            if (p.length < 4 || p[0].isBlank() || p[0].startsWith("doc") || p[0].startsWith("\uFEFFdoc")) {
                 continue;
             }
-            String[] p = line.split(";", -1);
-            byDoc.computeIfAbsent(p[0], k -> new ArrayList<>())
-                    .add(new TaraLine(p[1], new BigDecimal(p[2].replace(',', '.')).longValue(), new BigDecimal(p[3].replace(',', '.'))));
+            BigDecimal price = new BigDecimal(p[2].trim().replace(',', '.'));
+            byDoc.computeIfAbsent(p[0].trim(), k -> new ArrayList<>())
+                    .add(new TaraLine(p[1], price.longValue(), new BigDecimal(p[3].trim().replace(',', '.'))));
         }
         int ok = 0;
         int pet = 0;
         int beer = 0;
+        int other = 0;
         for (List<TaraLine> lines : byDoc.values()) {
             switch (reconcile(lines).taraClass()) {
                 case OK -> ok++;
                 case PET_OVER -> pet++;
                 case BEER_OVER -> beer++;
-                default -> {
-                }
+                default -> other++;
             }
         }
-        assertThat(ok).isEqualTo(2127);
+        assertThat(byDoc).hasSize(3953);
+        assertThat(other).as("чеки без разлива и без ПЭТ").isEqualTo(3953 - 2519);
+        // volume_match.py на float даёт ok 2127 / beer_over 207 / pet_over 185.
+        // На 32 чеках |пиво − ПЭТ| ровно равно допуску 0,1×бутылок (например 5,2 л и 5,0 л при двух бутылках).
+        // float("5.2") − 5 чуть больше 0,2, поэтому скрипт ставит beer_over. Десятичное «≤ допуск» ставит ok.
+        assertThat(ok).isEqualTo(2159);
         assertThat(pet).isEqualTo(185);
-        assertThat(beer).isEqualTo(207);
+        assertThat(beer).isEqualTo(175);
+    }
+
+    /** Кавычки и перевод строки внутри наименования (сигареты) не режут запись. */
+    private static List<String[]> readSemicolon(String text) {
+        List<String[]> rows = new ArrayList<>();
+        List<String> fields = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quoted) {
+                if (c == '"') {
+                    if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
+                        cell.append('"');
+                        i++;
+                    } else {
+                        quoted = false;
+                    }
+                } else {
+                    cell.append(c);
+                }
+            } else if (c == '"') {
+                quoted = true;
+            } else if (c == ';') {
+                fields.add(cell.toString());
+                cell.setLength(0);
+            } else if (c == '\n') {
+                fields.add(cell.toString());
+                cell.setLength(0);
+                rows.add(fields.toArray(String[]::new));
+                fields = new ArrayList<>();
+            } else if (c != '\r') {
+                cell.append(c);
+            }
+        }
+        if (!cell.isEmpty() || !fields.isEmpty()) {
+            fields.add(cell.toString());
+            rows.add(fields.toArray(String[]::new));
+        }
+        return rows;
+    }
+
+    /** Публичный репозиторий: файл читается из YAKOVLEV_POSITIONS, иначе из test/resources, если его положили локально. */
+    static Path yakovlevCsv() {
+        String env = System.getenv("YAKOVLEV_POSITIONS");
+        if (env != null && !env.isBlank()) {
+            return Path.of(env);
+        }
+        Path bundled = Path.of("src/test/resources/tara/yakovlev-positions.csv");
+        return Files.isRegularFile(bundled) ? bundled : null;
     }
 
     private void assertClass(long doc, List<TaraLine> lines, TaraClass expected, String saldo) {
