@@ -18,7 +18,7 @@ public class HttpMatrixTransport implements MatrixTransport {
                 .timeout(Duration.ofSeconds(20))
                 .header("Authorization", "Bearer " + accessToken)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .PUT(HttpRequest.BodyPublishers.ofString(jsonBody)) // Matrix spec: PUT /send/{type}/{txnId}
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
