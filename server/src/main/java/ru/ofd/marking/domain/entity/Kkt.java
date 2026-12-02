@@ -30,6 +30,13 @@ public class Kkt {
     @Column(length = 12)
     private String inn;
 
+    /** Точка, выведенная из чеков; в неё ККТ возвращается при снятии ручной привязки. */
+    @Column(name = "auto_trade_point_id")
+    private Long autoTradePointId;
+
+    public Long getAutoTradePointId() { return autoTradePointId; }
+    public void setAutoTradePointId(Long autoTradePointId) { this.autoTradePointId = autoTradePointId; }
+
     public Long getAgentId() { return agentId; }
     public void setAgentId(Long agentId) { this.agentId = agentId; }
     public String getInn() { return inn; }

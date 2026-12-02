@@ -65,9 +65,14 @@ public class TradePointRatingService {
         List<Map<String, Object>> out = maps(TtRating.sort(rows, sort, dir));
         SupervisorService sup = supervisors.getIfAvailable();
         Map<Long, Supervisor> byPoint = sup == null ? Map.of() : sup.supervisorsByPoint();
+        java.util.Set<Long> hiddenIds = new java.util.HashSet<>();
+        tradePoints.findByHiddenTrue().forEach(h -> hiddenIds.add(h.getId()));
         List<Map<String, Object>> filtered = new ArrayList<>();
         for (Map<String, Object> m : out) {
             Object tp = m.get("tradePointId");
+            if (tp != null && hiddenIds.contains(((Number) tp).longValue())) {
+                continue;
+            }
             Supervisor s = tp == null ? null : byPoint.get(((Number) tp).longValue());
             m.put("supervisorId", s == null ? null : s.id());
             m.put("supervisorName", s == null ? "" : s.name());

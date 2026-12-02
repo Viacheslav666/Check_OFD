@@ -274,11 +274,17 @@ public class SupervisorService {
     }
 
     /** Все ТТ центра с супервайзером, ККТ, юрлицом и связанной точкой монитора ЕСМ. */
-    @Transactional(readOnly = true)
     public List<Map<String, Object>> tradePoints(Long supervisorFilter, Boolean unassignedOnly) {
+        return tradePoints(supervisorFilter, unassignedOnly, false);
+    }
+
+    /** includeHidden: добавить скрытые точки (в строках поле hidden = true). */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> tradePoints(Long supervisorFilter, Boolean unassignedOnly, boolean includeHidden) {
         Map<Long, Supervisor> sup = supervisorsByPoint();
         Map<Long, Object[]> assign = dao.assignments();
         Map<Long, Map<String, Object>> esm = dao.esmByTradePoint();
+        Map<Long, List<String>> bound = dao.boundSerials();
         Map<String, String> orgs = names.snapshot();
         Map<Long, List<Kkt>> kktByTp = new HashMap<>();
         for (Kkt k : kkts.findAll()) {
@@ -286,6 +292,9 @@ public class SupervisorService {
         }
         List<Map<String, Object>> out = new ArrayList<>();
         for (TradePoint tp : tradePoints.findAll()) {
+            if (tp.isHidden() && !includeHidden) {
+                continue;
+            }
             Supervisor s = sup.get(tp.getId());
             if (Boolean.TRUE.equals(unassignedOnly) && s != null) {
                 continue;
@@ -297,12 +306,20 @@ public class SupervisorService {
             m.put("tradePointId", tp.getId());
             m.put("tradePoint", tp.getDisplayName());
             m.put("address", tp.getAddress());
+            m.put("manual", tp.isManual());
+            m.put("hidden", tp.isHidden());
+            m.put("inn", tp.getInn() == null ? "" : tp.getInn());
             List<Kkt> list = kktByTp.getOrDefault(tp.getId(), List.of());
             m.put("kkts", String.join(", ", list.stream().map(Kkt::getRegNumber).sorted().toList()));
-            m.put("serials", String.join(", ", list.stream().map(Kkt::getSerialNumber)
-                    .filter(v -> v != null && !v.isBlank()).sorted().toList()));
+            TreeSet<String> serialSet = new TreeSet<>();
+            list.stream().map(Kkt::getSerialNumber).filter(v -> v != null && !v.isBlank()).forEach(serialSet::add);
+            serialSet.addAll(bound.getOrDefault(tp.getId(), List.of()));
+            m.put("serials", String.join(", ", serialSet));
             TreeSet<String> inns = new TreeSet<>();
             list.stream().map(Kkt::getInn).filter(v -> v != null && !v.isBlank()).forEach(inns::add);
+            if (tp.getInn() != null && !tp.getInn().isBlank()) {
+                inns.add(tp.getInn());
+            }
             m.put("orgName", String.join(", ", inns.stream().map(i -> LegalEntityNames.label(orgs, i)).toList()));
             m.put("supervisorId", s == null ? null : s.id());
             m.put("supervisorName", s == null ? "" : s.name());

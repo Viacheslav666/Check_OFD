@@ -117,8 +117,9 @@ public class SupervisorController {
 
     @GetMapping("/trade-points/assignments")
     public List<Map<String, Object>> assignments(@RequestParam(value = "supervisorId", required = false) Long supervisorId,
-                                                 @RequestParam(value = "unassigned", required = false) Boolean unassigned) {
-        return supervisors.tradePoints(supervisorId, unassigned);
+                                                 @RequestParam(value = "unassigned", required = false) Boolean unassigned,
+                                                 @RequestParam(value = "includeHidden", required = false) Boolean includeHidden) {
+        return supervisors.tradePoints(supervisorId, unassigned, Boolean.TRUE.equals(includeHidden));
     }
 
     @PostMapping("/trade-points/assign")

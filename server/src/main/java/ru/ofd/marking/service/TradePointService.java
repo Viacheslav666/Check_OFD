@@ -15,10 +15,13 @@ public class TradePointService {
 
     private final TradePointRepository tradePointRepository;
     private final KktRepository kktRepository;
+    private final ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings;
 
-    public TradePointService(TradePointRepository tradePointRepository, KktRepository kktRepository) {
+    public TradePointService(TradePointRepository tradePointRepository, KktRepository kktRepository,
+                             ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings) {
         this.tradePointRepository = tradePointRepository;
         this.kktRepository = kktRepository;
+        this.bindings = bindings;
     }
 
     @Transactional(readOnly = true)
@@ -47,7 +50,18 @@ public class TradePointService {
         kkt.setSerialNumber(dto.getSerialNumber());
         kkt.setFnNumber(dto.getFnNumber());
         kkt.setLkPath(dto.getPath());
-        kkt.setTradePoint(tp);
+        kkt.setAutoTradePointId(tp.getId());
+        // ручная привязка ЗН ККТ к другой точке сильнее адреса из чека
+        TradePoint target = tp;
+        String serial = dto.getSerialNumber();
+        if (serial != null && !serial.isBlank()) {
+            TradePoint bound = bindings.findById(serial.trim())
+                    .flatMap(b -> tradePointRepository.findById(b.getTradePointId())).orElse(null);
+            if (bound != null) {
+                target = bound;
+            }
+        }
+        kkt.setTradePoint(target);
         kkt.setLastSeenAt(Instant.now());
         kkt.setAgentId(agentId);
         if (inn != null) {

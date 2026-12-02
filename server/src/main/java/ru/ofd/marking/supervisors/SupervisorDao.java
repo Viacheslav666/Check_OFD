@@ -216,6 +216,14 @@ public class SupervisorDao {
     }
 
     /** trade_point_id → точка ЕСМ (первая по id). */
+    /** Ручные привязки ЗН ККТ: trade_point_id → ЗН (в том числе ККТ, которые ещё не пришли из ОФД). */
+    public Map<Long, List<String>> boundSerials() {
+        Map<Long, List<String>> out = new HashMap<>();
+        jdbc.query("SELECT trade_point_id, serial_number FROM trade_point_kkt_binding",
+                rs -> { out.computeIfAbsent(rs.getLong(1), k -> new java.util.ArrayList<>()).add(rs.getString(2)); });
+        return out;
+    }
+
     public Map<Long, Map<String, Object>> esmByTradePoint() {
         Map<Long, Map<String, Object>> out = new HashMap<>();
         for (Map<String, Object> r : jdbc.queryForList(
