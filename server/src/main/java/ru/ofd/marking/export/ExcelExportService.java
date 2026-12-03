@@ -26,17 +26,20 @@ public class ExcelExportService {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("ТТ");
             Row h = sheet.createRow(0);
-            String[] headers = {"ТТ", "Адрес", "Место", "Чеков", "С маркировкой", "%"};
+            String[] headers = {"Супервайзер", "Магазин", "Хост", "ТТ", "Адрес", "Место", "Чеков", "С маркировкой", "%"};
             for (int i = 0; i < headers.length; i++) h.createCell(i).setCellValue(headers[i]);
             int r = 1;
             for (TradePointStatsDto s : rows) {
                 Row row = sheet.createRow(r++);
-                row.createCell(0).setCellValue(s.displayName());
-                row.createCell(1).setCellValue(s.address());
-                row.createCell(2).setCellValue(s.place());
-                row.createCell(3).setCellValue(s.totalReceipts());
-                row.createCell(4).setCellValue(s.markedReceipts());
-                row.createCell(5).setCellValue(s.markedPercent());
+                row.createCell(0).setCellValue(s.supervisorName());
+                row.createCell(1).setCellValue(s.catalogLabel());
+                row.createCell(2).setCellValue(s.hostName());
+                row.createCell(3).setCellValue(s.displayName());
+                row.createCell(4).setCellValue(s.address());
+                row.createCell(5).setCellValue(s.place());
+                row.createCell(6).setCellValue(s.totalReceipts());
+                row.createCell(7).setCellValue(s.markedReceipts());
+                row.createCell(8).setCellValue(s.markedPercent());
             }
             wb.write(out);
             return out.toByteArray();
@@ -72,16 +75,17 @@ public class ExcelExportService {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("Матрица");
             Row h = sheet.createRow(0);
-            String[] headers = {"ТТ", "Группа", "Позиций", "Маркированных", "%"};
+            String[] headers = {"Супервайзер", "ТТ", "Группа", "Позиций", "Маркированных", "%"};
             for (int i = 0; i < headers.length; i++) h.createCell(i).setCellValue(headers[i]);
             int r = 1;
             for (MatrixCellDto s : rows) {
                 Row row = sheet.createRow(r++);
-                row.createCell(0).setCellValue(s.tradePointName());
-                row.createCell(1).setCellValue(s.groupTitle());
-                row.createCell(2).setCellValue(s.totalItems());
-                row.createCell(3).setCellValue(s.markedItems());
-                row.createCell(4).setCellValue(s.markedPercent());
+                row.createCell(0).setCellValue(s.supervisorName());
+                row.createCell(1).setCellValue(s.tradePointName());
+                row.createCell(2).setCellValue(s.groupTitle());
+                row.createCell(3).setCellValue(s.totalItems());
+                row.createCell(4).setCellValue(s.markedItems());
+                row.createCell(5).setCellValue(s.markedPercent());
             }
             wb.write(out);
             return out.toByteArray();

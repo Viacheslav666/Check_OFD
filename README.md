@@ -117,6 +117,14 @@ chmod +x scripts/*.sh
 Сборка MSI через `jpackage` на Windows — см. [`scripts/package-msi.md`](scripts/package-msi.md).  
 В настройках клиента укажите URL сервера (`http://<host>:18443`).
 
+## Супервайзеры магазинов
+
+При старте сервер читает справочник `server/src/main/resources/catalog/magaziny-po-ip.xlsx` («Магазины по ИП»): 95 точек, сгруппированных по ИП. ИП в этом файле — супервайзер точки (Галяткин, Гарчев, Колчин, Малиновский, Яковлев, Малахов).
+
+Каждой точке назначается хост NetBird вида `фамилия-код.netbird.selfhosted` (как в DNS: `galyatkin-neft1`, `garchev-novok`, `garchev-aleks1`). Когда из ОФД приходит ККТ, адрес установки и место расчётов сопоставляются с точкой справочника. В дашборде, рейтинге, матрице, чеках и Excel у торговой точки видны супервайзер, магазин и хост.
+
+Обновить справочник без пересборки: `POST /api/store-points/import` (файл `.xlsx`, поле `file`). Список: `GET /api/store-points`.
+
 ## Правила маркировки (ФФД 1.2)
 
 Чек маркирован, если **хотя бы одна** позиция:
@@ -131,6 +139,7 @@ chmod +x scripts/*.sh
 ## API клиента
 
 - `GET /api/trade-points`, `/trade-points/worst`, `/groups`, `/matrix`
+- `GET /api/store-points`, `POST /api/store-points/import` — справочник магазинов и супервайзеры
 - `GET /api/receipts`, `/receipts/{id}`
 - `GET|PUT /api/settings`
 - `GET /api/sync/status`, `POST /api/sync/trigger`

@@ -19,6 +19,10 @@ public class TradePoint {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "store_point_id")
+    private StorePoint storePoint;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getKeyHash() { return keyHash; }
@@ -31,4 +35,6 @@ public class TradePoint {
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public StorePoint getStorePoint() { return storePoint; }
+    public void setStorePoint(StorePoint storePoint) { this.storePoint = storePoint; }
 }
