@@ -95,7 +95,8 @@ public class TaraReportService {
         ReceiptColumnFilter cf = columns == null ? ReceiptColumnFilter.NONE : columns;
         List<Map<String, Object>> all = new ArrayList<>();
         for (Row row : rows(from, to, inn, tradePointId, taraClass)) {
-            if ("none".equals(row.taraClass)) {
+            // «none» скрываем в списке расхождений, но показываем в выборках all_receipts / marked / plain.
+            if ("none".equals(row.taraClass) && !includeClassNone(taraClass)) {
                 continue;
             }
             Map<String, Object> m = row.toMap();
@@ -337,6 +338,30 @@ public class TaraReportService {
         return t;
     }
 
+    /**
+     * class=all_receipts — все чеки периода; marked / plain — с маркировкой и без
+     * (включая чеки без расхождения тары). Остальные значения — как раньше.
+     */
+    static boolean includeClassNone(String taraClass) {
+        return "all_receipts".equals(taraClass) || "marked".equals(taraClass) || "plain".equals(taraClass);
+    }
+
+    static boolean classMatches(Row row, String taraClass) {
+        if (taraClass == null || taraClass.isBlank() || "all_receipts".equals(taraClass)) {
+            return true;
+        }
+        if ("marked".equals(taraClass)) {
+            return row.marked;
+        }
+        if ("plain".equals(taraClass)) {
+            return !row.marked;
+        }
+        if (PET_NO_BEER.equals(taraClass)) {
+            return row.petNoBeer();
+        }
+        return taraClass.equals(row.taraClass);
+    }
+
     private List<Row> rows(Instant from, Instant to, String inn, Long tradePointId, String taraClass) {
         boolean returns = settings.flag("tara_include_returns", false);
         List<Row> out = new ArrayList<>();
@@ -348,11 +373,7 @@ public class TaraReportService {
             if (tradePointId != null && !tradePointId.equals(row.tradePointId)) {
                 continue;
             }
-            if (PET_NO_BEER.equals(taraClass)) {
-                if (!row.petNoBeer()) {
-                    continue;
-                }
-            } else if (taraClass != null && !taraClass.isBlank() && !taraClass.equals(row.taraClass)) {
+            if (!classMatches(row, taraClass)) {
                 continue;
             }
             if (!OperationKinds.inTaraDigest(row.operation, returns)) {

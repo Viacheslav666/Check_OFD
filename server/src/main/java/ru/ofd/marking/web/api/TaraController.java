@@ -63,7 +63,7 @@ public class TaraController {
         return reports.summary(p.from, p.to, inn, tradePointId);
     }
 
-    /** Список чеков с расхождением; общее число строк под фильтром — в заголовке X-Total-Count. class=pet_no_beer — ПЭТ без пива. */
+    /** Список чеков; общее число строк под фильтром — в заголовке X-Total-Count. class=pet_no_beer — ПЭТ без пива; marked/plain/all_receipts — с маркировкой / без / все, включая чеки без расхождения тары. */
     @GetMapping("/tara/receipts")
     public ResponseEntity<List<Map<String, Object>>> receipts(
             @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,

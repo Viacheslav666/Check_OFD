@@ -29,6 +29,13 @@ public class CentralProperties {
     private String secretsKeyFile = "./data/center-secrets.key";
     /** Планировщик Matrix. В тестах выключается, чтобы не ходить в сеть. */
     private boolean matrixSchedulerEnabled = true;
+    /**
+     * Сколько дней хранить чеки в центре (по дате документа). 0 — не чистить.
+     * По умолчанию 90 дней (3 месяца).
+     */
+    private int receiptRetentionDays = 90;
+    /** Ежедневный запуск очистки (по часовому поясу процесса). */
+    private String receiptRetentionCron = "0 0 3 * * *";
 
     public boolean isPollEnabled() { return pollEnabled; }
     public void setPollEnabled(boolean pollEnabled) { this.pollEnabled = pollEnabled; }
@@ -56,4 +63,8 @@ public class CentralProperties {
     public void setSecretsKeyFile(String secretsKeyFile) { this.secretsKeyFile = secretsKeyFile; }
     public boolean isMatrixSchedulerEnabled() { return matrixSchedulerEnabled; }
     public void setMatrixSchedulerEnabled(boolean matrixSchedulerEnabled) { this.matrixSchedulerEnabled = matrixSchedulerEnabled; }
+    public int getReceiptRetentionDays() { return receiptRetentionDays; }
+    public void setReceiptRetentionDays(int receiptRetentionDays) { this.receiptRetentionDays = receiptRetentionDays; }
+    public String getReceiptRetentionCron() { return receiptRetentionCron; }
+    public void setReceiptRetentionCron(String receiptRetentionCron) { this.receiptRetentionCron = receiptRetentionCron; }
 }

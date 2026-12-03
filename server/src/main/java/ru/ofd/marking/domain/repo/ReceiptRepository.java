@@ -18,6 +18,10 @@ public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
     boolean existsByKktRegNumberAndFnNumberAndDocNumber(String kktRegNumber, String fnNumber, Long docNumber);
     long countByAgentId(Long agentId);
 
+    long countByDocDateTimeBefore(Instant before);
+
+    long deleteByDocDateTimeBefore(Instant before);
+
     @Query("""
         select r.tradePoint.id, count(r), sum(case when r.hasMarkedGoods then 1 else 0 end)
         from Receipt r

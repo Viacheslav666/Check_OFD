@@ -17,7 +17,7 @@ public class AgentProperties {
     /** Каталог локальных данных агента (H2, токен, логи). */
     private String dataDir = "./data";
     /** Сколько дней хранить чеки локально (по дате документа). */
-    private int retentionDays = 120;
+    private int retentionDays = 90;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

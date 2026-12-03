@@ -45,6 +45,9 @@ central:
   secrets-key-file: ${CENTER_SECRETS_KEY_FILE:./data/center-secrets.key}
   matrix-scheduler-enabled: ${CENTRAL_MATRIX_SCHEDULER:true}
   matrix-tick-ms: ${CENTRAL_MATRIX_TICK_MS:60000}
+  # Хранение чеков: старше N дней (по дате документа) удаляются раз в сутки. 0 — не чистить.
+  receipt-retention-days: ${RECEIPT_RETENTION_DAYS:90}
+  receipt-retention-cron: "${RECEIPT_RETENTION_CRON:0 0 3 * * *}"
 
 app:
   client-api-key: ${CLIENT_API_KEY:}

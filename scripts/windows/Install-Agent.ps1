@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Установка агента ОФД на RDP клиента как службы Windows (без Docker).
 
@@ -145,7 +145,7 @@ agent:
   allowed-ips: $(Quote-Yaml ($AllowedIps -join ","))
   allowlist-reload-seconds: 10
   data-dir: "./data"
-  retention-days: 120
+  retention-days: 90
 ofd:
   mode: $Mode
   # Ключ API ОФД этого клиента. Хранится только здесь.
