@@ -128,14 +128,17 @@ public class TaraReportService {
     }
 
     /**
-     * Почасовая сводка за календарный день: 24 строки (0–23) и итог.
-     * Время чека (DocDateTime из ОФД) — местное время ККТ без смещения, оно хранится как есть с меткой UTC,
-     * поэтому день и час берутся по UTC-полям, это и есть местное время точки.
+     * Почасовая сводка за календарный день Europe/Samara (или matrix_zone): 24 строки (0–23) и итог.
+     * doc_date_time в БД — timestamptz реального момента; границы суток и номер часа считаются в этом поясе.
      * В каждой строке чеки с маркировкой и без, классы тары и отдельно «ПЭТ без пива».
      */
     @Transactional(readOnly = true)
     public Map<String, Object> hourly(LocalDate date, String inn) {
-        ZonedDateTime start = date.atStartOfDay(ZoneOffset.UTC);
+        // doc_date_time — timestamptz реального момента; сутки и часы сводки — Europe/Samara
+        // (настройки matrix_zone), а не поля UTC. Иначе утренние чеки (00:00–03:59 Самара)
+        // попадают в предыдущие сутки UTC, а дневные сдвигаются на −4 часа.
+        ZoneId zone = zone();
+        ZonedDateTime start = date.atStartOfDay(zone);
         Instant from = start.toInstant();
         Instant to = start.plusDays(1).toInstant();
         Totals[] buckets = new Totals[24];
@@ -144,7 +147,7 @@ public class TaraReportService {
         }
         Totals day = new Totals();
         for (Row row : rows(from, to, inn, null, null)) {
-            int hour = row.when.atOffset(ZoneOffset.UTC).getHour();
+            int hour = row.when.atZone(zone).getHour();
             buckets[hour].add(row);
             day.add(row);
         }
@@ -158,7 +161,7 @@ public class TaraReportService {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("date", date.toString());
-        body.put("zone", "местное время ККТ");
+        body.put("zone", zone.getId());
         body.put("inn", inn == null || inn.isBlank() ? null : inn);
         body.put("hours", hours);
         body.put("totals", day.toMap());

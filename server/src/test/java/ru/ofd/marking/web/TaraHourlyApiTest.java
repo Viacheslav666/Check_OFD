@@ -55,12 +55,14 @@ class TaraHourlyApiTest extends IntegrationTestBase {
         kkt.setInn(YakovlevCatalog.INN);
         kkt.setLastSeenAt(Instant.parse("2026-11-30T08:00:00Z"));
         kkt = kkts.save(kkt);
-        // 12:10 по часам ККТ: только ПЭТ 3 л, пива нет → pet_over и pet_no_beer.
-        receipt(kkt, "raw-h-1", 1L, "2026-11-30T12:10:00", "пэт бут", 2400L, 1d);
-        // 12:40: ещё один чек только с ПЭТ.
-        receipt(kkt, "raw-h-2", 2L, "2026-11-30T12:40:00", "пэт бут", 2400L, 2d);
-        // 15:05: тоже ПЭТ без пива, другой час.
-        receipt(kkt, "raw-h-3", 3L, "2026-11-30T15:05:00", "пэт бут", 1800L, 1d);
+        // 12:10 Самара = 08:10 UTC: только ПЭТ 3 л, пива нет → pet_over и pet_no_beer.
+        receipt(kkt, "raw-h-1", 1L, "2026-11-30T08:10:00Z", "пэт бут", 2400L, 1d);
+        // 12:40 Самара.
+        receipt(kkt, "raw-h-2", 2L, "2026-11-30T08:40:00Z", "пэт бут", 2400L, 2d);
+        // 15:05 Самара, другой час.
+        receipt(kkt, "raw-h-3", 3L, "2026-11-30T11:05:00Z", "пэт бут", 1800L, 1d);
+        // 00:30 Самара 30.11 = 21:30 UTC 29.11 — должен войти в сутки 30.11, не 29.11.
+        receipt(kkt, "raw-h-0", 4L, "2026-11-29T20:30:00Z", "пэт бут", 2400L, 1d);
     }
 
     private void receipt(Kkt kkt, String raw, long doc, String when, String name, long price, double qty) {
@@ -96,10 +98,18 @@ class TaraHourlyApiTest extends IntegrationTestBase {
         assertThat(noon.get("plain").asLong()).isEqualTo(2);
         assertThat(noon.get("petOver").asLong()).isEqualTo(2);
         assertThat(noon.get("petNoBeer").asLong()).isEqualTo(2);
+        assertThat(body.get("zone").asText()).isEqualTo("Europe/Samara");
         assertThat(body.get("hours").get(15).get("receipts").asLong()).isEqualTo(1);
+        assertThat(body.get("hours").get(0).get("receipts").asLong()).isEqualTo(1);
         assertThat(body.get("hours").get(3).get("receipts").asLong()).isZero();
-        assertThat(body.get("totals").get("receipts").asLong()).isEqualTo(3);
-        assertThat(body.get("totals").get("petNoBeer").asLong()).isEqualTo(3);
+        assertThat(body.get("hours").get(20).get("receipts").asLong()).isZero();
+        assertThat(body.get("totals").get("receipts").asLong()).isEqualTo(4);
+        assertThat(body.get("totals").get("petNoBeer").asLong()).isEqualTo(4);
+
+        JsonNode prev = mapper.readTree(rest.getForObject(
+                "/api/tara/hourly?date=2026-11-29&inn=" + YakovlevCatalog.INN, String.class));
+        assertThat(prev.get("hours").get(20).get("receipts").asLong()).isZero();
+        assertThat(prev.get("totals").get("receipts").asLong()).isZero();
     }
 
     @Test
