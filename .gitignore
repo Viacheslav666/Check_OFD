@@ -11,5 +11,6 @@ ofd-env.bat
 *.log
 .ofd-marking/
 *.xlsx
+!server/src/main/resources/catalog/*.xlsx
 .DS_Store
 client/dependency-reduced-pom.xml

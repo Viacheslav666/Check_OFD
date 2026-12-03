@@ -57,6 +57,7 @@ public class MetricsService {
                     tp == null ? "?" : tp.getDisplayName(),
                     tp == null ? "" : tp.getAddress(),
                     tp == null ? "" : tp.getPlace(),
+                    supervisorOf(tp), catalogOf(tp), hostOf(tp),
                     total, marked, pct));
         }
         result.sort(Comparator.comparing(TradePointStatsDto::markedPercent));
@@ -90,7 +91,11 @@ public class MetricsService {
 
     public List<MatrixCellDto> matrix(Instant from, Instant to) {
         Map<Long, String> names = new HashMap<>();
-        tradePointRepository.findAll().forEach(tp -> names.put(tp.getId(), tp.getDisplayName()));
+        Map<Long, String> supervisors = new HashMap<>();
+        tradePointRepository.findAll().forEach(tp -> {
+            names.put(tp.getId(), tp.getDisplayName());
+            supervisors.put(tp.getId(), supervisorOf(tp));
+        });
         List<MatrixCellDto> cells = new ArrayList<>();
         for (Object[] row : itemRepository.matrix(from, to)) {
             Long tpId = (Long) row[0];
@@ -99,6 +104,7 @@ public class MetricsService {
             long marked = ((Number) row[3]).longValue();
             double pct = total == 0 ? 0 : marked * 100.0 / total;
             cells.add(new MatrixCellDto(tpId, names.getOrDefault(tpId, "?"),
+                    supervisors.getOrDefault(tpId, ""),
                     g.name(), g.getTitleRu(), total, marked, pct));
         }
         return cells;
@@ -144,7 +150,7 @@ public class MetricsService {
         return new ReceiptDetailDto(
                 r.getId(), r.getOfdRawId(), r.getDocTag(), r.isBso(), r.isCorrection(),
                 r.getOperationType(), r.getUserInn(), r.getKktRegNumber(),
-                r.getTradePoint().getId(), r.getTradePoint().getDisplayName(),
+                r.getTradePoint().getId(), r.getTradePoint().getDisplayName(), supervisorOf(r.getTradePoint()),
                 r.getFnNumber(), r.getDocNumber(), r.getDocShiftNumber(), r.getReceiptNumber(),
                 r.getDocDateTime(), r.getCDateUtc(), r.getTotalSumKopecks(),
                 r.getFiscalSign(), r.isHasMarkedGoods(), items);
@@ -154,7 +160,29 @@ public class MetricsService {
         return new ReceiptSummaryDto(
                 r.getId(), r.getOfdRawId(), r.getDocTag(), r.getOperationType(),
                 r.getKktRegNumber(), r.getTradePoint().getId(), r.getTradePoint().getDisplayName(),
+                supervisorOf(r.getTradePoint()),
                 r.getDocNumber(), r.getDocDateTime(), r.getTotalSumKopecks(), r.isHasMarkedGoods());
+    }
+
+    private static String supervisorOf(TradePoint tp) {
+        if (tp == null || tp.getStorePoint() == null || tp.getStorePoint().getSupervisorName() == null) {
+            return "";
+        }
+        return tp.getStorePoint().getSupervisorName();
+    }
+
+    private static String catalogOf(TradePoint tp) {
+        if (tp == null || tp.getStorePoint() == null || tp.getStorePoint().getLabel() == null) {
+            return "";
+        }
+        return tp.getStorePoint().getLabel();
+    }
+
+    private static String hostOf(TradePoint tp) {
+        if (tp == null || tp.getStorePoint() == null || tp.getStorePoint().getHostName() == null) {
+            return "";
+        }
+        return tp.getStorePoint().getHostName();
     }
 
     private static String blankToNull(String s) {

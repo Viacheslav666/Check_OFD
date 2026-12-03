@@ -14,6 +14,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import ru.ofd.marking.IntegrationTestBase;
 import ru.ofd.marking.domain.repo.ReceiptRepository;
+import ru.ofd.marking.web.dto.StorePointDto;
 import ru.ofd.marking.web.dto.TradePointStatsDto;
 
 class CollectionE2ETest extends IntegrationTestBase {
@@ -39,6 +40,14 @@ class CollectionE2ETest extends IntegrationTestBase {
         assertThat(resp.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(resp.getBody()).isNotEmpty();
         assertThat(resp.getBody().get(0).totalReceipts()).isGreaterThan(0);
+        assertThat(resp.getBody()).extracting(TradePointStatsDto::supervisorName)
+                .contains("Галяткин", "Гарчев");
+        assertThat(resp.getBody()).extracting(TradePointStatsDto::hostName)
+                .contains("galyatkin-neft1.netbird.selfhosted", "garchev-avg.netbird.selfhosted");
+
+        ResponseEntity<List<StorePointDto>> catalog = rest.exchange(
+                "/api/store-points", HttpMethod.GET, null, new ParameterizedTypeReference<>() {});
+        assertThat(catalog.getBody()).hasSize(95);
 
         ResponseEntity<List<TradePointStatsDto>> worst = rest.exchange(
                 "/api/trade-points/worst?from={from}&to={to}&threshold=100",

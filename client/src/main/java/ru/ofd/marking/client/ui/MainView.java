@@ -105,14 +105,29 @@ public class MainView extends BorderPane {
     }
 
     private BorderPane dashPane() {
-        setupColumns(dashTable, "displayName:ТТ", "totalReceipts:Чеков",
-                "markedReceipts:С маркировкой", "markedPercent:%");
-        return wrap(dashTable, "Доля чеков с маркированными товарами по торговым точкам");
+        setupColumns(dashTable,
+                "supervisorName:Супервайзер:140",
+                "catalogLabel:Магазин:240",
+                "hostName:Хост:220",
+                "displayName:ТТ:260",
+                "totalReceipts:Чеков:90",
+                "markedReceipts:С маркировкой:130",
+                "markedPercent:%:70");
+        BorderPane pane = wrap(dashTable, "Доля чеков с маркированными товарами по торговым точкам");
+        Label hint = new Label("Супервайзер, магазин и хост — из справочника «Магазины по ИП», сопоставлены с адресом ККТ из ОФД.");
+        hint.getStyleClass().add("hint");
+        hint.setWrapText(true);
+        ((VBox) pane.getTop()).getChildren().add(hint);
+        return pane;
     }
 
     private BorderPane worstPane() {
-        setupColumns(worstTable, "displayName:ТТ", "markedPercent:%",
-                "totalReceipts:Чеков", "markedReceipts:Маркированных");
+        setupColumns(worstTable,
+                "supervisorName:Супервайзер:140",
+                "catalogLabel:Магазин:240",
+                "markedPercent:%:70",
+                "totalReceipts:Чеков:90",
+                "markedReceipts:Маркированных:130");
         Label hint = new Label("ТТ ниже порога (настройка, по умолчанию 25%)");
         hint.getStyleClass().add("hint");
         BorderPane p = wrap(worstTable, "Рейтинг худших торговых точек");
@@ -127,14 +142,26 @@ public class MainView extends BorderPane {
     }
 
     private BorderPane matrixPane() {
-        setupColumns(matrixTable, "tradePointName:ТТ", "groupTitle:Группа",
-                "totalItems:Позиций", "markedItems:Маркированных", "markedPercent:%");
+        setupColumns(matrixTable,
+                "supervisorName:Супервайзер:140",
+                "tradePointName:ТТ:240",
+                "groupTitle:Группа:140",
+                "totalItems:Позиций:90",
+                "markedItems:Маркированных:130",
+                "markedPercent:%:70");
         return wrap(matrixTable, "Матрица торговая точка × товарная группа");
     }
 
     private BorderPane receiptsPane() {
-        setupColumns(receiptsTable, "id:ID", "docDateTime:Дата", "tradePointName:ТТ",
-                "kktRegNumber:ККТ", "docNumber:ФД", "totalSumKopecks:Сумма (коп.)", "hasMarkedGoods:Маркировка");
+        setupColumns(receiptsTable,
+                "id:ID:70",
+                "docDateTime:Дата:160",
+                "supervisorName:Супервайзер:140",
+                "tradePointName:ТТ:240",
+                "kktRegNumber:ККТ:150",
+                "docNumber:ФД:80",
+                "totalSumKopecks:Сумма (коп.):120",
+                "hasMarkedGoods:Маркировка:110");
         receiptsTable.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) {
                 Map<String, Object> row = receiptsTable.getSelectionModel().getSelectedItem();
@@ -325,7 +352,7 @@ public class MainView extends BorderPane {
     private static void setupColumns(TableView<Map<String, Object>> table, String... specs) {
         table.getColumns().clear();
         for (String spec : specs) {
-            String[] p = spec.split(":", 2);
+            String[] p = spec.split(":", 3);
             TableColumn<Map<String, Object>, String> col = new TableColumn<>(p[1]);
             col.setCellValueFactory(cd -> {
                 Object v = cd.getValue().get(p[0]);
@@ -334,7 +361,7 @@ public class MainView extends BorderPane {
                 }
                 return new SimpleStringProperty(v == null ? "" : String.valueOf(v));
             });
-            col.setPrefWidth(160);
+            col.setPrefWidth(p.length > 2 ? Double.parseDouble(p[2]) : 160);
             table.getColumns().add(col);
         }
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);

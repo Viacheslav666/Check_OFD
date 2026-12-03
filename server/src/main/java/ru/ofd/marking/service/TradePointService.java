@@ -15,10 +15,14 @@ public class TradePointService {
 
     private final TradePointRepository tradePointRepository;
     private final KktRepository kktRepository;
+    private final StoreCatalogService storeCatalogService;
 
-    public TradePointService(TradePointRepository tradePointRepository, KktRepository kktRepository) {
+    public TradePointService(TradePointRepository tradePointRepository,
+                             KktRepository kktRepository,
+                             StoreCatalogService storeCatalogService) {
         this.tradePointRepository = tradePointRepository;
         this.kktRepository = kktRepository;
+        this.storeCatalogService = storeCatalogService;
     }
 
     @Transactional
@@ -34,6 +38,7 @@ public class TradePointService {
             n.setDisplayName(TradePointKey.displayName(address, place));
             return tradePointRepository.save(n);
         });
+        tp.setStorePoint(storeCatalogService.match(address, place, dto.getKktName(), dto.getPath()));
 
         Kkt kkt = kktRepository.findByRegNumber(dto.getKktRegId()).orElseGet(Kkt::new);
         kkt.setOfdId(dto.getId());
