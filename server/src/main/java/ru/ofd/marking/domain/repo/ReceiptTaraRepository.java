@@ -20,6 +20,20 @@ public interface ReceiptTaraRepository extends JpaRepository<ReceiptTara, Long> 
     List<Object[]> window(@Param("from") Instant from, @Param("to") Instant to);
 
     @Query("""
+            select distinct r.id, r.docDateTime, r.tradePoint.displayName, r.docNumber, r.userInn,
+                   t.beerLiters, t.petCapacityLiters, t.taraClass, r.hasMarkedGoods, r.operationType,
+                   r.tradePoint.id, t.petPieces
+            from Receipt r, ReceiptTara t, ReceiptItem i
+            where r.id = t.receiptId
+              and i.receipt = r
+              and i.marked = false
+              and i.nameNorm = :itemNorm
+              and r.docDateTime >= :from and r.docDateTime < :to
+            """)
+    List<Object[]> windowUnmarkedItem(@Param("from") Instant from, @Param("to") Instant to,
+                                      @Param("itemNorm") String itemNorm);
+
+    @Query("""
             select r.userInn, count(r), sum(case when r.hasMarkedGoods then 1 else 0 end)
             from Receipt r
             where r.docDateTime >= :from and r.docDateTime < :to

@@ -86,13 +86,14 @@ public class TaraController {
             @RequestParam(value = "saldoMin", required = false) BigDecimal saldoMin,
             @RequestParam(value = "saldoMax", required = false) BigDecimal saldoMax,
             @RequestParam(value = "classes", required = false) String classes,
-            @RequestParam(value = "marked", required = false) String marked) {
+            @RequestParam(value = "marked", required = false) String marked,
+            @RequestParam(value = "itemNorm", required = false) String itemNorm) {
         Period p = period(from, to);
         ReceiptColumnFilter columns = new ReceiptColumnFilter(timeFrom, timeTo, tp, innLike, doc,
                 beerMin, beerMax, petMin, petMax, saldoMin, saldoMax,
                 ReceiptColumnFilter.csv(classes), ReceiptColumnFilter.markedSet(marked));
         TaraReportService.ReceiptsPage result =
-                reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, page, Math.min(size, 500), columns);
+                reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, page, Math.min(size, 500), columns, itemNorm);
         return ResponseEntity.ok()
                 .header("X-Total-Count", String.valueOf(result.total()))
                 .header("Access-Control-Expose-Headers", "X-Total-Count")

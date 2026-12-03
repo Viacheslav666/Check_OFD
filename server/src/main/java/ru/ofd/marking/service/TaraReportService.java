@@ -85,18 +85,29 @@ public class TaraReportService {
     @Transactional(readOnly = true)
     public ReceiptsPage receiptsPage(Instant from, Instant to, String inn, Long tradePointId,
                                      String taraClass, int page, int size) {
-        return receiptsPage(from, to, inn, tradePointId, taraClass, page, size, ReceiptColumnFilter.NONE);
+        return receiptsPage(from, to, inn, tradePointId, taraClass, page, size, ReceiptColumnFilter.NONE, null);
     }
 
     /** Same as above plus column filters (AND); total counts rows after the column filters. */
     @Transactional(readOnly = true)
     public ReceiptsPage receiptsPage(Instant from, Instant to, String inn, Long tradePointId,
                                      String taraClass, int page, int size, ReceiptColumnFilter columns) {
+        return receiptsPage(from, to, inn, tradePointId, taraClass, page, size, columns, null);
+    }
+
+    /** @param itemNorm if set, only receipts that contain this unmarked item (NameNorm). */
+    @Transactional(readOnly = true)
+    public ReceiptsPage receiptsPage(Instant from, Instant to, String inn, Long tradePointId,
+                                     String taraClass, int page, int size, ReceiptColumnFilter columns,
+                                     String itemNorm) {
         ReceiptColumnFilter cf = columns == null ? ReceiptColumnFilter.NONE : columns;
+        String norm = ru.ofd.marking.domain.tara.NameNorm.normalize(itemNorm);
+        boolean byItem = !norm.isEmpty();
         List<Map<String, Object>> all = new ArrayList<>();
-        for (Row row : rows(from, to, inn, tradePointId, taraClass)) {
-            // «none» скрываем в списке расхождений, но показываем в выборках all_receipts / marked / plain.
-            if ("none".equals(row.taraClass) && !includeClassNone(taraClass)) {
+        for (Row row : rows(from, to, inn, tradePointId, taraClass, norm)) {
+            // «none» скрываем в списке расхождений, но показываем в выборках all_receipts / marked / plain
+            // и в отборе чеков по конкретной немаркированной позиции.
+            if ("none".equals(row.taraClass) && !includeClassNone(taraClass) && !byItem) {
                 continue;
             }
             Map<String, Object> m = row.toMap();
@@ -363,9 +374,16 @@ public class TaraReportService {
     }
 
     private List<Row> rows(Instant from, Instant to, String inn, Long tradePointId, String taraClass) {
+        return rows(from, to, inn, tradePointId, taraClass, "");
+    }
+
+    private List<Row> rows(Instant from, Instant to, String inn, Long tradePointId, String taraClass, String itemNorm) {
         boolean returns = settings.flag("tara_include_returns", false);
         List<Row> out = new ArrayList<>();
-        for (Object[] raw : taraRepository.window(from, to)) {
+        List<Object[]> rawRows = (itemNorm != null && !itemNorm.isBlank())
+                ? taraRepository.windowUnmarkedItem(from, to, itemNorm)
+                : taraRepository.window(from, to);
+        for (Object[] raw : rawRows) {
             Row row = Row.of(raw);
             if (inn != null && !inn.isBlank() && !inn.equals(row.inn)) {
                 continue;

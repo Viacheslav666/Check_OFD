@@ -16,6 +16,8 @@ public class ReceiptItem {
     private int lineNo;
     @Column(nullable = false, columnDefinition = "text")
     private String name;
+    @Column(name = "name_norm")
+    private String nameNorm;
     @Column(name = "price_kopecks")
     private Long priceKopecks;
     private BigDecimal quantity;
@@ -40,7 +42,12 @@ public class ReceiptItem {
     public int getLineNo() { return lineNo; }
     public void setLineNo(int lineNo) { this.lineNo = lineNo; }
     public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+    public void setName(String name) {
+        this.name = name;
+        this.nameNorm = ru.ofd.marking.domain.tara.NameNorm.normalize(name);
+    }
+    public String getNameNorm() { return nameNorm; }
+    public void setNameNorm(String nameNorm) { this.nameNorm = nameNorm; }
     public Long getPriceKopecks() { return priceKopecks; }
     public void setPriceKopecks(Long priceKopecks) { this.priceKopecks = priceKopecks; }
     public BigDecimal getQuantity() { return quantity; }
