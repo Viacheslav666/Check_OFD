@@ -1,10 +1,12 @@
 package ru.ofd.marking.service;
 
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ofd.marking.domain.entity.Kkt;
 import ru.ofd.marking.domain.entity.Receipt;
 import ru.ofd.marking.domain.repo.ReceiptRepository;
+import ru.ofd.marking.contract.AgentOrgDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 import ru.ofd.marking.ofd.mapping.OfdMapper;
 
@@ -14,11 +16,14 @@ public class ReceiptIngestService {
     private final ReceiptRepository receiptRepository;
     private final OfdMapper mapper;
     private final TaraService taraService;
+    private final OrgNameRegistry orgNames;
 
-    public ReceiptIngestService(ReceiptRepository receiptRepository, OfdMapper mapper, TaraService taraService) {
+    public ReceiptIngestService(ReceiptRepository receiptRepository, OfdMapper mapper, TaraService taraService,
+                                OrgNameRegistry orgNames) {
         this.receiptRepository = receiptRepository;
         this.mapper = mapper;
         this.taraService = taraService;
+        this.orgNames = orgNames;
     }
 
     @Transactional
@@ -48,6 +53,9 @@ public class ReceiptIngestService {
             receipt.setUserInn(kkt.getInn());
         }
         receipt.setAgentId(agentId);
+        if (receipt.getUserInn() != null && dto.getUser() != null && !dto.getUser().isBlank()) {
+            orgNames.rememberAll(List.of(new AgentOrgDto(receipt.getUserInn(), dto.getUser())));
+        }
         Receipt saved = receiptRepository.save(receipt);
         taraService.apply(saved, true);
         return true;
