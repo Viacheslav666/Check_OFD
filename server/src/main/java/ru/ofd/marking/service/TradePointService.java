@@ -16,12 +16,15 @@ public class TradePointService {
     private final TradePointRepository tradePointRepository;
     private final KktRepository kktRepository;
     private final ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings;
+    private final PlaceholderReceiptRebindService placeholderRebind;
 
     public TradePointService(TradePointRepository tradePointRepository, KktRepository kktRepository,
-                             ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings) {
+                             ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings,
+                             PlaceholderReceiptRebindService placeholderRebind) {
         this.tradePointRepository = tradePointRepository;
         this.kktRepository = kktRepository;
         this.bindings = bindings;
+        this.placeholderRebind = placeholderRebind;
     }
 
     @Transactional(readOnly = true)
@@ -67,6 +70,11 @@ public class TradePointService {
         if (inn != null) {
             kkt.setInn(inn);
         }
-        return kktRepository.save(kkt);
+        Kkt saved = kktRepository.save(kkt);
+        if (!PlaceholderReceiptRebindService.isPlaceholder(target) && saved.getRegNumber() != null
+                && target.getId() != null) {
+            placeholderRebind.rebindForKkt(saved.getRegNumber(), target.getId());
+        }
+        return saved;
     }
 }

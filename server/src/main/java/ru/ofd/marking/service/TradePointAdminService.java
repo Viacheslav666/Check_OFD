@@ -39,14 +39,17 @@ public class TradePointAdminService {
     private final TradePointKktBindingRepository bindings;
     private final SupervisorService supervisors;
     private final JdbcTemplate jdbc;
+    private final PlaceholderReceiptRebindService placeholderRebind;
 
     public TradePointAdminService(TradePointRepository points, KktRepository kkts, TradePointKktBindingRepository bindings,
-                                  SupervisorService supervisors, JdbcTemplate jdbc) {
+                                  SupervisorService supervisors, JdbcTemplate jdbc,
+                                  PlaceholderReceiptRebindService placeholderRebind) {
         this.points = points;
         this.kkts = kkts;
         this.bindings = bindings;
         this.supervisors = supervisors;
         this.jdbc = jdbc;
+        this.placeholderRebind = placeholderRebind;
     }
 
     /** Поля тела: name, address, inn, serials (список или строка через запятую), supervisorId. */
@@ -204,6 +207,7 @@ public class TradePointAdminService {
             }
             list.forEach(k -> k.setTradePoint(tp));
             kkts.saveAll(list);
+            list.forEach(this::rebindIfNeeded);
         }
         try {
             bindings.flush();
@@ -222,9 +226,16 @@ public class TradePointAdminService {
         if (!target.equals(from)) {
             points.findById(target).ifPresent(k::setTradePoint);
             kkts.save(k);
+            rebindIfNeeded(k);
         }
     }
 
+    private void rebindIfNeeded(Kkt k) {
+        if (k.getRegNumber() != null && k.getTradePoint() != null && k.getTradePoint().getId() != null
+                && !PlaceholderReceiptRebindService.isPlaceholder(k.getTradePoint())) {
+            placeholderRebind.rebindForKkt(k.getRegNumber(), k.getTradePoint().getId());
+        }
+    }
     // ----- помощники -----
 
     private Map<String, Object> row(long id, boolean includeHidden) {

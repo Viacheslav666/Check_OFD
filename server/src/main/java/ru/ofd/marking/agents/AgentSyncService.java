@@ -27,6 +27,7 @@ import ru.ofd.marking.domain.entity.Agent;
 import ru.ofd.marking.domain.entity.Kkt;
 import ru.ofd.marking.domain.repo.AgentRepository;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
+import ru.ofd.marking.service.PlaceholderReceiptRebindService;
 import ru.ofd.marking.service.ReceiptIngestService;
 import ru.ofd.marking.service.TradePointService;
 
@@ -264,7 +265,7 @@ public class AgentSyncService {
             OfdKktDto dto = new OfdKktDto();
             dto.setKktRegId(rnm);
             dto.setKktName("ККТ " + rnm);
-            dto.setFiscalAddress("Адрес не указан (агент " + a.getName() + ")");
+            dto.setFiscalAddress(PlaceholderReceiptRebindService.placeholderAddress(a.getName()));
             dto.setFiscalPlace("");
             return tradePointService.upsertKkt(dto, a.getId(), inn);
         });

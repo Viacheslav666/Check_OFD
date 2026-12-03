@@ -36,6 +36,13 @@ public class CentralProperties {
     private int receiptRetentionDays = 90;
     /** Ежедневный запуск очистки (по часовому поясу процесса). */
     private String receiptRetentionCron = "0 0 3 * * *";
+    /**
+     * On startup, move receipts from placeholder trade points onto the current KKT point.
+     * Idempotent, batched. So production heals itself after deploy.
+     */
+    private boolean placeholderRebindOnStartup = true;
+    /** Batch size for placeholder rebind (one transaction per batch). */
+    private int placeholderRebindBatchSize = 2000;
 
     public boolean isPollEnabled() { return pollEnabled; }
     public void setPollEnabled(boolean pollEnabled) { this.pollEnabled = pollEnabled; }
@@ -67,4 +74,8 @@ public class CentralProperties {
     public void setReceiptRetentionDays(int receiptRetentionDays) { this.receiptRetentionDays = receiptRetentionDays; }
     public String getReceiptRetentionCron() { return receiptRetentionCron; }
     public void setReceiptRetentionCron(String receiptRetentionCron) { this.receiptRetentionCron = receiptRetentionCron; }
+    public boolean isPlaceholderRebindOnStartup() { return placeholderRebindOnStartup; }
+    public void setPlaceholderRebindOnStartup(boolean placeholderRebindOnStartup) { this.placeholderRebindOnStartup = placeholderRebindOnStartup; }
+    public int getPlaceholderRebindBatchSize() { return placeholderRebindBatchSize; }
+    public void setPlaceholderRebindBatchSize(int placeholderRebindBatchSize) { this.placeholderRebindBatchSize = placeholderRebindBatchSize; }
 }

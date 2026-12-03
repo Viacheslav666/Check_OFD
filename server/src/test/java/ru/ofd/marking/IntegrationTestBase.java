@@ -16,6 +16,7 @@ import org.springframework.test.context.TestPropertySource;
         "central.collect-wait-seconds=20",
         "central.matrix-scheduler-enabled=false",
         "central.receipt-retention-days=0",
+        "central.placeholder-rebind-on-startup=false",
         "central.secrets-key=dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdCE="
 })
 public abstract class IntegrationTestBase {

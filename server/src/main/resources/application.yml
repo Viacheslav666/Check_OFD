@@ -48,6 +48,9 @@ central:
   # Хранение чеков: старше N дней (по дате документа) удаляются раз в сутки. 0 — не чистить.
   receipt-retention-days: ${RECEIPT_RETENTION_DAYS:90}
   receipt-retention-cron: "${RECEIPT_RETENTION_CRON:0 0 3 * * *}"
+  # After deploy, move receipts off placeholder trade points onto the KKT point (idempotent, batched).
+  placeholder-rebind-on-startup: ${PLACEHOLDER_REBIND_ON_STARTUP:true}
+  placeholder-rebind-batch-size: ${PLACEHOLDER_REBIND_BATCH_SIZE:2000}
 
 app:
   client-api-key: ${CLIENT_API_KEY:}
