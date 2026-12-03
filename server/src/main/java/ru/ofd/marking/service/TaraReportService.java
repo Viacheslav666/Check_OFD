@@ -85,6 +85,14 @@ public class TaraReportService {
     @Transactional(readOnly = true)
     public ReceiptsPage receiptsPage(Instant from, Instant to, String inn, Long tradePointId,
                                      String taraClass, int page, int size) {
+        return receiptsPage(from, to, inn, tradePointId, taraClass, page, size, ReceiptColumnFilter.NONE);
+    }
+
+    /** Same as above plus column filters (AND); total counts rows after the column filters. */
+    @Transactional(readOnly = true)
+    public ReceiptsPage receiptsPage(Instant from, Instant to, String inn, Long tradePointId,
+                                     String taraClass, int page, int size, ReceiptColumnFilter columns) {
+        ReceiptColumnFilter cf = columns == null ? ReceiptColumnFilter.NONE : columns;
         List<Map<String, Object>> all = new ArrayList<>();
         for (Row row : rows(from, to, inn, tradePointId, taraClass)) {
             if ("none".equals(row.taraClass)) {
@@ -92,7 +100,9 @@ public class TaraReportService {
             }
             Map<String, Object> m = row.toMap();
             m.put("orgName", orgNames.label(row.inn));
-            all.add(m);
+            if (cf.matches(m)) {
+                all.add(m);
+            }
         }
         all.sort(Comparator.comparing((Map<String, Object> m) -> (Instant) m.get("docDateTime")).reversed());
         int safePage = Math.max(0, page);

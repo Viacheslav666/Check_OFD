@@ -23,6 +23,7 @@ import ru.ofd.marking.domain.tara.NameNorm;
 import ru.ofd.marking.notify.MatrixSender;
 import ru.ofd.marking.security.SecretStore;
 import ru.ofd.marking.service.SettingsService;
+import ru.ofd.marking.service.ReceiptColumnFilter;
 import ru.ofd.marking.service.TaraReportService;
 import ru.ofd.marking.service.TaraService;
 
@@ -71,10 +72,27 @@ public class TaraController {
             @RequestParam(value = "tradePointId", required = false) Long tradePointId,
             @RequestParam(value = "class", required = false) String taraClass,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "100") int size) {
+            @RequestParam(defaultValue = "100") int size,
+            // column filters of the monitor (all optional, joined with AND)
+            @RequestParam(value = "timeFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant timeFrom,
+            @RequestParam(value = "timeTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant timeTo,
+            @RequestParam(value = "tp", required = false) String tp,
+            @RequestParam(value = "innLike", required = false) String innLike,
+            @RequestParam(value = "doc", required = false) String doc,
+            @RequestParam(value = "beerMin", required = false) BigDecimal beerMin,
+            @RequestParam(value = "beerMax", required = false) BigDecimal beerMax,
+            @RequestParam(value = "petMin", required = false) BigDecimal petMin,
+            @RequestParam(value = "petMax", required = false) BigDecimal petMax,
+            @RequestParam(value = "saldoMin", required = false) BigDecimal saldoMin,
+            @RequestParam(value = "saldoMax", required = false) BigDecimal saldoMax,
+            @RequestParam(value = "classes", required = false) String classes,
+            @RequestParam(value = "marked", required = false) String marked) {
         Period p = period(from, to);
+        ReceiptColumnFilter columns = new ReceiptColumnFilter(timeFrom, timeTo, tp, innLike, doc,
+                beerMin, beerMax, petMin, petMax, saldoMin, saldoMax,
+                ReceiptColumnFilter.csv(classes), ReceiptColumnFilter.markedSet(marked));
         TaraReportService.ReceiptsPage result =
-                reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, page, Math.min(size, 500));
+                reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, page, Math.min(size, 500), columns);
         return ResponseEntity.ok()
                 .header("X-Total-Count", String.valueOf(result.total()))
                 .header("Access-Control-Expose-Headers", "X-Total-Count")
