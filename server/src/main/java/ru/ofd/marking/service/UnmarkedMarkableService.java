@@ -89,7 +89,7 @@ public class UnmarkedMarkableService {
     }
 
     private List<Agg> loadAggregates(Instant from, Instant to, String inn, Long tradePointId) {
-        String sql = """
+        StringBuilder sql = new StringBuilder("""
                 select i.name_norm, i.name, count(*) as items, count(distinct i.receipt_id) as receipts,
                        coalesce(sum(i.total_kopecks), 0) as sum_kopecks, sum(i.quantity) as qty
                   from receipt_item i
@@ -99,23 +99,32 @@ public class UnmarkedMarkableService {
                    and i.name_norm is not null
                    and r.doc_date_time >= ? and r.doc_date_time < ?
                    and (tp.hidden is null or tp.hidden = false)
-                   and (? is null or r.user_inn = ?)
-                   and (? is null or r.trade_point_id = ?)
                    and (r.operation_type is null
                         or (lower(r.operation_type) not like '%return%'
                             and lower(r.operation_type) not like '%возврат%'
                             and r.operation_type <> '2'
                             and r.operation_type <> '4'))
-                 group by i.name_norm, i.name
-                """;
-        return jdbc.query(sql, (rs, n) -> new Agg(
+                """);
+        java.util.ArrayList<Object> args = new java.util.ArrayList<>();
+        args.add(ts(from));
+        args.add(ts(to));
+        if (inn != null && !inn.isBlank()) {
+            sql.append(" and r.user_inn = ?");
+            args.add(inn);
+        }
+        if (tradePointId != null) {
+            sql.append(" and r.trade_point_id = ?");
+            args.add(tradePointId);
+        }
+        sql.append(" group by i.name_norm, i.name");
+        return jdbc.query(sql.toString(), (rs, n) -> new Agg(
                 rs.getString("name_norm"),
                 rs.getString("name"),
                 rs.getLong("items"),
                 rs.getLong("receipts"),
                 rs.getLong("sum_kopecks"),
                 rs.getBigDecimal("qty")
-        ), ts(from), ts(to), inn, inn, tradePointId, tradePointId);
+        ), args.toArray());
     }
 
     private Set<String> loadMarkedNames() {

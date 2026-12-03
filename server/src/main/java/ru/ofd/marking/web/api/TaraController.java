@@ -3,6 +3,7 @@ package ru.ofd.marking.web.api;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,8 +11,12 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import ru.ofd.marking.export.TaraReceiptsExport;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -98,6 +103,70 @@ public class TaraController {
                 .header("X-Total-Count", String.valueOf(result.total()))
                 .header("Access-Control-Expose-Headers", "X-Total-Count")
                 .body(result.items());
+    }
+
+    /**
+     * Выгрузка расхождений: все строки по тем же фильтрам, что и список (не страница).
+     * Не больше {@link TaraReceiptsExport#LIMIT} строк; при обрезке — предупреждение в файле и заголовок X-Export-Truncated.
+     */
+    @GetMapping("/tara/receipts/export")
+    public ResponseEntity<byte[]> exportReceipts(
+            @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(value = "inn", required = false) String inn,
+            @RequestParam(value = "tradePointId", required = false) Long tradePointId,
+            @RequestParam(value = "class", required = false) String taraClass,
+            @RequestParam(value = "format", defaultValue = "xlsx") String format,
+            @RequestParam(value = "limit", required = false) Integer limit,
+            @RequestParam(value = "timeFrom", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant timeFrom,
+            @RequestParam(value = "timeTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant timeTo,
+            @RequestParam(value = "tp", required = false) String tp,
+            @RequestParam(value = "innLike", required = false) String innLike,
+            @RequestParam(value = "doc", required = false) String doc,
+            @RequestParam(value = "beerMin", required = false) BigDecimal beerMin,
+            @RequestParam(value = "beerMax", required = false) BigDecimal beerMax,
+            @RequestParam(value = "petMin", required = false) BigDecimal petMin,
+            @RequestParam(value = "petMax", required = false) BigDecimal petMax,
+            @RequestParam(value = "saldoMin", required = false) BigDecimal saldoMin,
+            @RequestParam(value = "saldoMax", required = false) BigDecimal saldoMax,
+            @RequestParam(value = "classes", required = false) String classes,
+            @RequestParam(value = "marked", required = false) String marked) {
+        Period p = period(from, to);
+        int cap = TaraReceiptsExport.LIMIT;
+        int take = limit == null ? cap : Math.max(1, Math.min(cap, limit));
+        ReceiptColumnFilter columns = new ReceiptColumnFilter(timeFrom, timeTo, tp, innLike, doc,
+                beerMin, beerMax, petMin, petMax, saldoMin, saldoMax,
+                ReceiptColumnFilter.csv(classes), ReceiptColumnFilter.markedSet(marked));
+        TaraReportService.ReceiptsPage result =
+                reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, 0, take, columns, null);
+        boolean truncated = result.total() > result.items().size();
+        String note = TaraReceiptsExport.warning(result.total(), take, truncated);
+        String fromDay = p.from.atOffset(ZoneOffset.UTC).toLocalDate().toString();
+        String toDay = p.to.atOffset(ZoneOffset.UTC).minusNanos(1).toLocalDate().toString();
+        String periodLabel = fromDay + " – " + toDay;
+        String base = "ofd-mismatches-" + fromDay + "_" + toDay;
+        byte[] body;
+        String filename;
+        MediaType type;
+        if ("csv".equalsIgnoreCase(format)) {
+            body = TaraReceiptsExport.csv(result.items(), note);
+            filename = base + ".csv";
+            type = MediaType.parseMediaType("text/csv; charset=UTF-8");
+        } else if ("xlsx".equalsIgnoreCase(format)) {
+            body = TaraReceiptsExport.xlsx(result.items(), periodLabel, note);
+            filename = base + ".xlsx";
+            type = MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "format: xlsx или csv");
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
+                .header("X-Export-Total", String.valueOf(result.total()))
+                .header("X-Export-Limit", String.valueOf(take))
+                .header("X-Export-Truncated", truncated ? "true" : "false")
+                .header("Access-Control-Expose-Headers", "X-Export-Total, X-Export-Limit, X-Export-Truncated")
+                .contentType(type)
+                .body(body);
     }
 
     /** Почасовая сводка за день (часовой пояс центра): 24 строки и итог. */
