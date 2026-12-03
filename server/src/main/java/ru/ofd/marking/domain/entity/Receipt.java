@@ -39,6 +39,9 @@ public class Receipt {
     private Instant docDateTime;
     @Column(name = "c_date_utc")
     private Instant cDateUtc;
+    /** CDateUtc − DocDateTime, секунды. Наивный DocDateTime для лага — Europe/Samara. */
+    @Column(name = "ofd_lag_seconds")
+    private Long ofdLagSeconds;
     @Column(name = "total_sum_kopecks", nullable = false)
     private long totalSumKopecks;
     @Column(name = "fiscal_sign", length = 64)
@@ -47,10 +50,14 @@ public class Receipt {
     private boolean hasMarkedGoods;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
+    @Column(name = "agent_id")
+    private Long agentId;
     @OneToMany(mappedBy = "receipt", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("lineNo ASC")
     private List<ReceiptItem> items = new ArrayList<>();
 
+    public Long getAgentId() { return agentId; }
+    public void setAgentId(Long agentId) { this.agentId = agentId; }
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getOfdRawId() { return ofdRawId; }
@@ -81,6 +88,8 @@ public class Receipt {
     public void setDocDateTime(Instant docDateTime) { this.docDateTime = docDateTime; }
     public Instant getCDateUtc() { return cDateUtc; }
     public void setCDateUtc(Instant cDateUtc) { this.cDateUtc = cDateUtc; }
+    public Long getOfdLagSeconds() { return ofdLagSeconds; }
+    public void setOfdLagSeconds(Long ofdLagSeconds) { this.ofdLagSeconds = ofdLagSeconds; }
     public long getTotalSumKopecks() { return totalSumKopecks; }
     public void setTotalSumKopecks(long totalSumKopecks) { this.totalSumKopecks = totalSumKopecks; }
     public String getFiscalSign() { return fiscalSign; }

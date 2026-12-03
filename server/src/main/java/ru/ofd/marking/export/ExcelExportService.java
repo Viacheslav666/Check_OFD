@@ -3,11 +3,13 @@ package ru.ofd.marking.export;
 import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import ru.ofd.marking.service.MetricsService;
+import ru.ofd.marking.service.TaraReportService;
 import ru.ofd.marking.web.dto.GroupStatsDto;
 import ru.ofd.marking.web.dto.MatrixCellDto;
 import ru.ofd.marking.web.dto.TradePointStatsDto;
@@ -16,9 +18,11 @@ import ru.ofd.marking.web.dto.TradePointStatsDto;
 public class ExcelExportService {
 
     private final MetricsService metricsService;
+    private final TaraReportService taraReportService;
 
-    public ExcelExportService(MetricsService metricsService) {
+    public ExcelExportService(MetricsService metricsService, TaraReportService taraReportService) {
         this.metricsService = metricsService;
+        this.taraReportService = taraReportService;
     }
 
     public byte[] exportTradePoints(Instant from, Instant to) {
@@ -88,5 +92,36 @@ public class ExcelExportService {
         } catch (Exception e) {
             throw new IllegalStateException("Excel export failed", e);
         }
+    }
+
+    public byte[] exportTara(Instant from, Instant to) {
+        List<Map<String, Object>> rows = taraReportService.receipts(from, to, null, null, null, 0, 5000);
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Тара");
+            Row h = sheet.createRow(0);
+            String[] headers = {"Дата", "ТТ", "ИНН", "ФД", "Пиво, л", "ПЭТ, л", "Сальдо, л", "Класс", "Маркировка"};
+            for (int i = 0; i < headers.length; i++) h.createCell(i).setCellValue(headers[i]);
+            int r = 1;
+            for (Map<String, Object> s : rows) {
+                Row row = sheet.createRow(r++);
+                row.createCell(0).setCellValue(String.valueOf(s.get("docDateTime")));
+                row.createCell(1).setCellValue(String.valueOf(s.get("tradePoint")));
+                row.createCell(2).setCellValue(s.get("inn") == null ? "" : String.valueOf(s.get("inn")));
+                row.createCell(3).setCellValue(s.get("docNumber") == null ? "" : String.valueOf(s.get("docNumber")));
+                row.createCell(4).setCellValue(num(s.get("beerLiters")));
+                row.createCell(5).setCellValue(num(s.get("petCapacityLiters")));
+                row.createCell(6).setCellValue(num(s.get("saldoLiters")));
+                row.createCell(7).setCellValue(String.valueOf(s.get("taraClass")));
+                row.createCell(8).setCellValue(Boolean.TRUE.equals(s.get("hasMarkedGoods")) ? "да" : "нет");
+            }
+            wb.write(out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new IllegalStateException("Excel export failed", e);
+        }
+    }
+
+    private static double num(Object value) {
+        return value instanceof Number n ? n.doubleValue() : 0;
     }
 }

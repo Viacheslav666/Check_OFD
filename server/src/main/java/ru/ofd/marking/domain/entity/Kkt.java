@@ -24,6 +24,23 @@ public class Kkt {
     private TradePoint tradePoint;
     @Column(name = "last_seen_at", nullable = false)
     private Instant lastSeenAt = Instant.now();
+    /** Агент, через которого пришла ККТ (null — агент удалён). */
+    @Column(name = "agent_id")
+    private Long agentId;
+    @Column(length = 12)
+    private String inn;
+
+    /** Точка, выведенная из чеков; в неё ККТ возвращается при снятии ручной привязки. */
+    @Column(name = "auto_trade_point_id")
+    private Long autoTradePointId;
+
+    public Long getAutoTradePointId() { return autoTradePointId; }
+    public void setAutoTradePointId(Long autoTradePointId) { this.autoTradePointId = autoTradePointId; }
+
+    public Long getAgentId() { return agentId; }
+    public void setAgentId(Long agentId) { this.agentId = agentId; }
+    public String getInn() { return inn; }
+    public void setInn(String inn) { this.inn = inn; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

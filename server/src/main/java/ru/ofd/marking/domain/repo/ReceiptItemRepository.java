@@ -24,4 +24,12 @@ public interface ReceiptItemRepository extends JpaRepository<ReceiptItem, Long> 
         group by r.tradePoint.id, i.productGroup
         """)
     List<Object[]> matrix(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("""
+        select r.userInn, i.name, i.priceKopecks, count(distinct r.id)
+        from ReceiptItem i join i.receipt r
+        where lower(i.name) like '%пэт%'
+        group by r.userInn, i.name, i.priceKopecks
+        """)
+    List<Object[]> petPrices();
 }

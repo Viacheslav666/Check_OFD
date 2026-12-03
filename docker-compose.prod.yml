@@ -1,0 +1,59 @@
+# Боевой центр: PostgreSQL и сервер. Mock-агентов нет.
+# Секреты задаются снаружи, в репозиторий не кладутся.
+#
+#   openssl rand -base64 32 | tr -d '\n'    # CENTER_SECRETS_KEY, Base64 ровно от 32 байт
+#   openssl rand -hex 24                     # DB_PASSWORD
+#
+# Запуск из корня репозитория:
+#   DB_PASSWORD=... CENTER_SECRETS_KEY=... docker compose -f docker-compose.prod.yml up -d --build
+# Проверка: curl -fsS http://127.0.0.1:18443/api/health
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ofd-marking-db
+    environment:
+      POSTGRES_DB: ofd_marking
+      POSTGRES_USER: ofd
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD}
+    volumes:
+      - ofd_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ofd -d ofd_marking"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    image: ${OFD_IMAGE:-ofd-marking-server:local}
+    build: .
+    container_name: ofd-marking-server
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${OFD_HOST_PORT:-18443}:18443"
+    environment:
+      SERVER_PORT: "18443"
+      DB_URL: jdbc:postgresql://db:5432/ofd_marking
+      DB_USER: ofd
+      DB_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD}
+      CLIENT_API_KEY: ${CLIENT_API_KEY:-}
+      CENTRAL_POLL_CRON: ${CENTRAL_POLL_CRON:-0 */5 * * * *}
+      CENTER_SECRETS_KEY: ${CENTER_SECRETS_KEY:?Задайте CENTER_SECRETS_KEY}
+      CENTER_SECRETS_KEY_FILE: /var/ofd/center-secrets.key
+      CENTRAL_BOOTSTRAP_AGENTS: ""
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18443/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    volumes:
+      - server_secrets:/var/ofd
+    restart: unless-stopped
+
+volumes:
+  ofd_pgdata:
+  server_secrets:

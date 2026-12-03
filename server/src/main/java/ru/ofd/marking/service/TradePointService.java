@@ -15,14 +15,22 @@ public class TradePointService {
 
     private final TradePointRepository tradePointRepository;
     private final KktRepository kktRepository;
+    private final ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings;
 
-    public TradePointService(TradePointRepository tradePointRepository, KktRepository kktRepository) {
+    public TradePointService(TradePointRepository tradePointRepository, KktRepository kktRepository,
+                             ru.ofd.marking.domain.repo.TradePointKktBindingRepository bindings) {
         this.tradePointRepository = tradePointRepository;
         this.kktRepository = kktRepository;
+        this.bindings = bindings;
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Kkt> findKkt(String regNumber) {
+        return kktRepository.findByRegNumber(regNumber);
     }
 
     @Transactional
-    public Kkt upsertKkt(OfdKktDto dto) {
+    public Kkt upsertKkt(OfdKktDto dto, Long agentId, String inn) {
         String address = dto.getFiscalAddress() == null ? "" : dto.getFiscalAddress();
         String place = dto.getFiscalPlace() == null ? "" : dto.getFiscalPlace();
         String hash = TradePointKey.hash(address, place);
@@ -42,8 +50,23 @@ public class TradePointService {
         kkt.setSerialNumber(dto.getSerialNumber());
         kkt.setFnNumber(dto.getFnNumber());
         kkt.setLkPath(dto.getPath());
-        kkt.setTradePoint(tp);
+        kkt.setAutoTradePointId(tp.getId());
+        // ручная привязка ЗН ККТ к другой точке сильнее адреса из чека
+        TradePoint target = tp;
+        String serial = dto.getSerialNumber();
+        if (serial != null && !serial.isBlank()) {
+            TradePoint bound = bindings.findById(serial.trim())
+                    .flatMap(b -> tradePointRepository.findById(b.getTradePointId())).orElse(null);
+            if (bound != null) {
+                target = bound;
+            }
+        }
+        kkt.setTradePoint(target);
         kkt.setLastSeenAt(Instant.now());
+        kkt.setAgentId(agentId);
+        if (inn != null) {
+            kkt.setInn(inn);
+        }
         return kktRepository.save(kkt);
     }
 }

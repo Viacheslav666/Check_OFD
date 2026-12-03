@@ -19,6 +19,24 @@ public class TradePoint {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(nullable = false)
+    private boolean manual = false;
+    @Column(nullable = false)
+    private boolean hidden = false;
+    @Column(length = 12)
+    private String inn;
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
+    public boolean isManual() { return manual; }
+    public void setManual(boolean manual) { this.manual = manual; }
+    public boolean isHidden() { return hidden; }
+    public void setHidden(boolean hidden) { this.hidden = hidden; }
+    public String getInn() { return inn; }
+    public void setInn(String inn) { this.inn = inn; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getKeyHash() { return keyHash; }

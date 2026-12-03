@@ -1,156 +1,254 @@
-# Доля маркированных чеков по торговым точкам (ОФД.ру)
+# Доля маркированных чеков по торговым точкам (ОФД.ру) — v2.1, центр + агенты
 
-Сервис + desktop-клиент JavaFX: сбор чеков из API [ОФД.ру](https://ofd.ru/razrabotchikam/ofd), расчёт доли чеков с маркированными товарами (ФФД 1.2: тег 1163 и/или SubjectType 31/33) по торговым точкам.
+v2.1 добавляет к v2.0 сверку литров разливного пива и ёмкости ПЭТ, карточку RDP, дайджест Matrix
+и необязательную Kafka. Сбор v2.0 (агент на RDP, центр опрашивает агентов, только чтение API ОФД) не менялся.
 
-**Для RDP / разных IP в ОФД:** ставьте **desktop-пакет на каждую машину** (локальный сервер + H2 + JavaFX). Docker не обязателен. См. [`docs/deploy-desktop.md`](docs/deploy-desktop.md).
+Система собирает чеки из API [ОФД.ру](https://ofd.ru/razrabotchikam/ofd), делит их на чеки с маркировкой и без
+(ФФД 1.2: тег 1163 и/или SubjectType 31/33) и показывает долю маркированных чеков по торговым точкам (ТТ),
+худшие ТТ (по умолчанию < 25 %), товарные группы и состав чеков.
 
-## Состав
+Начиная с v2.0 сбор идёт **через агентов**: агент ставится на RDP каждого клиента, хранит у себя ключ API ОФД
+и копит чеки локально. Центральное приложение само обращается к агентам по IP из своего ЛК, забирает новые чеки
+и считает статистику как раньше. Ключей ОФД в центре нет.
+
+```
+                        ┌──────────────────────── ОФД.ру API (ofd.ru/api/integration/v2) ───────────────┐
+                        │  AuthToken = ключ клиента, 1 запрос / 2 с, окно ≤ 30 сут, глубина 90 сут       │
+                        └──────▲──────────────────▲──────────────────────────────────▲───────────────────┘
+                               │ HTTPS            │                                  │
+   RDP клиента 1        ┌──────┴──────┐   ┌───────┴─────┐                     ┌──────┴──────┐
+   (Windows)            │  Агент 1    │   │  Агент 2    │        …            │  Агент 6…N  │
+                        │ ключ ОФД,   │   │ ключ ОФД,   │                     │ ключ ОФД,   │
+                        │ H2, :18500  │   │ H2, :18500  │                     │ H2, :18500  │
+                        └──────▲──────┘   └──────▲──────┘                     └──────▲──────┘
+                               │ GET /agent/v1/* (X-Agent-Token, только с IP центра)  │
+                               └───────────────┬──┴────────────────────────────────────┘
+                                   ┌───────────┴────────────┐       ┌──────────────┐
+                                   │ Центральное приложение │──────▶│ PostgreSQL   │
+                                   │ Spring Boot :18443     │       └──────────────┘
+                                   │ реестр агентов (ЛК)    │
+                                   └───────────▲────────────┘
+                                               │ /api/* (X-Api-Key)
+                                   ┌───────────┴────────────┐
+                                   │ JavaFX-клиент (≤2 польз.)│
+                                   └────────────────────────┘
+```
+
+## Модули
 
 | Модуль | Назначение |
 |---|---|
-| `server/` | Spring Boot 21, Flyway, сборщик ОФД, REST (Postgres или встроенная H2) |
-| `client/` | JavaFX-клиент (дашборд, рейтинг, группы, матрица, чеки, Excel) |
-| `docs/` | ТЗ→requirements, API mapping, деплой |
+| `contract/` | Общие DTO: формат ОФД API и контракт HTTP API агента (`AgentApi`) |
+| `agent/` | **Агент** (Spring Boot, H2 в файле, ~40 МБ RAM-heap): сбор из ОФД, локальный кэш, API для центра, IP-allowlist + токен |
+| `server/` | **Центральное приложение**: реестр агентов, опрос по расписанию, PostgreSQL/H2 + Flyway, аналитика, Excel |
+| `client/` | JavaFX-клиент: дашборд ТТ, худшие ТТ, группы, матрица, чеки, **Агенты (ЛК)**, настройки |
+| `docs/` | Контракт агента, развёртывание, требования |
 
-## Windows desktop (без Docker) — основной вариант
+## Быстрый демо-запуск (Docker): центр + PostgreSQL + 2 mock-агента
 
-1. Нужен только **JDK 21+** (Temurin) в PATH.
-2. Скачайте `ofd-marking-desktop-windows.zip` из [Releases](https://github.com/Viacheslav666/Check_OFD/releases) **или**:
+```bash
+git clone https://github.com/Viacheslav666/Check_OFD.git && cd Check_OFD
+docker compose up -d --build
+curl -s http://127.0.0.1:18443/api/agents        # оба агента в состоянии ONLINE
+curl -s http://127.0.0.1:18443/api/trade-points   # % маркированных по ТТ
+```
+
+Без Docker то же самое: `./scripts/run-demo.sh` (центр на H2 + 2 агента на портах 18501/18502).
+Клиент: `OFD_CLIENT_SERVER_URL=http://127.0.0.1:18443 ./scripts/run-client.sh`.
+
+## Установка агента мастером (v2.2): `OFD-Agent-Setup-2.2.0.exe`
+
+Обычный установщик Windows на русском: папка → **ключ API ОФД** (с кнопкой «Проверить», показывает названия юрлиц) →
+**IP центра** и порт → готово. Ставит службу, брандмауэр, ярлыки, **значок в трее** (зелёный/красный/серый, название
+юрлица и время синхронизации) и **окно настроек** (ключ, юрлица по названиям, IP центра, интервал; сохраняется без
+перезапуска службы). В конце кладёт на рабочий стол **файл регистрации** `agent-registration.json` (без ключа ОФД) —
+в центре: «Агенты» → **«Добавить агента из файла…»**. Тихо: `OFD-Agent-Setup-2.2.0.exe /VERYSILENT /INN=… /ALLOWEDIPS=…`
+(ключ — в переменной `OFD_AGENT_API_KEY`). Подробно: [`docs/agent-installer.md`](docs/agent-installer.md).
+
+## Установка агента на RDP клиента (PowerShell, Windows Server 2019, без Docker)
+
+Целевая платформа агента: Windows Server 2019 Standard x64 (подойдут 2016/2022, Windows 10/11 x64), права
+администратора. **Docker и установленная Java не нужны**: в архиве `ofd-agent-windows.zip` уже есть Java 21
+(папка `jre`, Eclipse Temurin или урезанный runtime jlink) и WinSW для службы Windows.
+
+1. У каждого клиента — свой ключ API ОФД (один ключ = один агент). Ключ берётся в [ЛК ОФД.ру](https://lk.ofd.ru):
+   **Настройки → Управление передачей данных** → заявка на доступ к API → вкладка «Ключи доступа к API ОФД»
+   (действует 1 год).
+2. Скачайте `ofd-agent-windows.zip` из [Releases](https://github.com/Viacheslav666/Check_OFD/releases)
+   (или соберите: `scripts/windows/package-agent.ps1` на Windows с JDK 21, либо
+   `scripts/package-agent-windows.sh` на Linux) и распакуйте на RDP.
+3. PowerShell **от администратора** в папке архива:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass -Force
+   .\Install-Agent.ps1 -Inn 635001808204 -Name "РДП Самара"
+   ```
+
+   Ключ API ОФД скрипт запросит скрытым вводом (не остаётся в истории PowerShell; можно и `-ApiKey "..."`).
+   Белый список IP по умолчанию — `192.168.31.196` (адрес центра); другой: `-AllowedIps 192.168.31.196,10.10.50.2`.
+   Порт — `18500` (`-Port`).
+
+   Скрипт копирует агента и Java в `C:\OFD-Agent`, пишет `agent.yml` (ключ ОФД, ИНН, токен, белый список),
+   оставляет права на папку только Администраторам и SYSTEM, ставит службу Windows `ofd-agent` (WinSW,
+   автозапуск, перезапуск при сбое) и открывает порт 18500 в брандмауэре **только для IP из белого списка**.
+   В конце выводит имя, IP, порт и токен.
+4. В центральном приложении: вкладка **«Агенты»** → «Новый» → имя, IP RDP (постоянный), порт `18500`, токен →
+   «Сохранить» → «Проверить связь». Центр обращается к агентам напрямую.
+
+### Смена IP центрального приложения (без переустановки)
 
 ```powershell
-irm https://raw.githubusercontent.com/Viacheslav666/Check_OFD/main/scripts/windows/Install-Desktop.ps1 -OutFile Install-Desktop.ps1
-.\Install-Desktop.ps1
-cd $env:USERPROFILE\OFD-Marking
-copy ofd-env.example.bat ofd-env.bat   # для live — пропишите OFD_API_KEY
-.\Start-OFD.bat
+C:\OFD-Agent\Set-AgentAllowedIps.ps1 -AllowedIps 192.168.31.200                 # новый адрес центра
+C:\OFD-Agent\Set-AgentAllowedIps.ps1 -AllowedIps 192.168.31.196,192.168.31.200  # на время переезда
+C:\OFD-Agent\Set-AgentAllowedIps.ps1 -Show                                       # что сейчас разрешено
 ```
 
-Данные: `%LOCALAPPDATA%\OFD-Marking\data`. Стоп: `Stop-OFD.bat`.
+Скрипт меняет `agent.allowed-ips` в `agent.yml` и правило брандмауэра «OFD Agent 18500». Перезапуск не нужен:
+агент сам перечитывает `agent.yml` раз в 10 секунд (`agent.allowlist-reload-seconds`) и пишет в лог
+«Белый список IP обновлён». Можно отредактировать `allowed-ips` в `agent.yml` и вручную (Блокнот) — агент
+подхватит изменение, но правило брандмауэра тогда тоже нужно поправить вручную. Пустой или ошибочный список
+не применяется: агент оставляет прежний и пишет ошибку в лог. Остальные параметры `agent.yml` (ключ, токен,
+порт) применяются после `Restart-Service ofd-agent`.
 
-CI/CD: каждый push в `main` публикует новый desktop zip в Releases.
+### Обновление и удаление
 
-## Docker (опционально, если Docker уже есть)
+- Обновление: распакуйте новый `ofd-agent-windows.zip` и запустите из него `.\Update-Agent.ps1` — служба
+  останавливается, старые `ofd-agent.jar`/`jre` сохраняются в `C:\OFD-Agent\backup\<дата>`, `agent.yml` и
+  локальная база не трогаются; если новая версия не запустилась за 90 с — автоматический откат.
+- Удаление: `C:\OFD-Agent\Uninstall-Agent.ps1` (служба и правило брандмауэра; папка с `agent.yml` и данными
+  остаётся) или `-RemoveData` (удалить всё, включая ключ ОФД).
 
-На машине с IP `10.10.50.2` или `192.168.31.196`:
+Ручная настройка: пример конфигурации — [`deploy/agent/agent.yml.example`](deploy/agent/agent.yml.example).
+Linux/Docker на стороне клиента (не основной вариант): образ `Dockerfile.agent`, переменные `AGENT_*` и `OFD_*`
+(см. сервисы `agent1`/`agent2` в `docker-compose.yml`). Подробно: [`docs/deploy-agent.md`](docs/deploy-agent.md).
+
+Основные параметры агента (`agent.yml` или переменные окружения):
+
+| Параметр | Переменная | По умолчанию | Смысл |
+|---|---|---|---|
+| `server.port` | `AGENT_PORT` | 18500 | Порт API агента |
+| `agent.id` | `AGENT_ID` | установщик пишет UUID | Постоянный ID агента (по нему центр узнаёт агента при импорте файла регистрации) |
+| `agent.name` | `AGENT_NAME` | ofd-agent | Имя (видно в ЛК центра) |
+| `agent.token` | `AGENT_TOKEN` | пусто → генерируется в `data/agent-token.txt` | Общий секрет с центром, ≥ 16 символов |
+| `agent.allowed-ips` | `AGENT_ALLOWED_IPS` | 127.0.0.1,::1 (установщик пишет 192.168.31.196) | IP/подсети центра; остальные получают 403. Меняется без перезапуска |
+| `agent.allowlist-reload-seconds` | `AGENT_ALLOWLIST_RELOAD_SECONDS` | 10 | Как часто перечитывать `allowed-ips` из `agent.yml` (0 — выкл.) |
+| `ofd.mode` | `OFD_MODE` | mock | `live` — боевой ОФД, `mock` — демо |
+| `ofd.api-key` | `OFD_API_KEY` | — | Ключ API ОФД (хранится только на агенте) |
+| `ofd.inn` | `OFD_INN` | — | ИНН, несколько — через запятую |
+| `ofd.scheduler.cron` | `AGENT_COLLECT_CRON` | каждые 15 мин | Расписание сбора из ОФД (меняется без перезапуска) |
+| `ofd.org-names` | — | — | Ручные названия юрлиц: `'ИНН': 'Название'` (иначе — из ОФД, тег 1048) |
+
+## Установка центрального приложения
+
+**Docker, бой (Linux-сервер, например `192.168.31.196`):** `docker-compose.prod.yml` — только PostgreSQL и сервер, без mock-агентов. Обязательны `DB_PASSWORD` и `CENTER_SECRETS_KEY` (Base64 от 32 байт). Чек-лист: [`docs/pilot-yakovlev.md`](docs/pilot-yakovlev.md).
 
 ```bash
-git clone https://github.com/Viacheslav666/Check_OFD.git
-cd Check_OFD
-
-# mock: PostgreSQL + API в контейнерах
-docker compose up -d --build
-
-# проверка
-curl -s http://127.0.0.1:18443/api/health
-# с другого ПК:
-# curl -s http://10.10.50.2:18443/api/health
-# curl -s http://192.168.31.196:18443/api/health
+DB_PASSWORD='...' CENTER_SECRETS_KEY='...' docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Клиент JavaFX — на ПК (не в Docker):
+`docker-compose.yml` остаётся демо: центр, PostgreSQL и два mock-агента.
+
+**Windows без Docker:** пакет `ofd-marking-desktop-windows.zip` (центр на H2 + клиент) — `Start-OFD.bat`,
+см. [`docs/deploy-desktop.md`](docs/deploy-desktop.md). Для PostgreSQL — служба WinSW
+(`server/src/main/resources/winsw/ofd-marking-server.xml`, переменные `DB_*`).
+
+Параметры центра:
+
+| Переменная | По умолчанию | Смысл |
+|---|---|---|
+| `SERVER_PORT` | 18443 | Порт API центра |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | localhost/ofd | PostgreSQL |
+| `CLIENT_API_KEY` | пусто | Ключ клиента JavaFX (`X-Api-Key`) к `/api/*` |
+| `CENTRAL_POLL_CRON` | `0 */5 * * * *` | Как часто центр опрашивает агентов |
+| `CENTRAL_BOOTSTRAP_AGENTS` | пусто | Демо: `имя\|хост\|порт\|токен;…` |
+
+Сетевые требования: центр должен достучаться до TCP-порта агента (18500) — напрямую, через проброс порта или
+VPN (NetBird/WireGuard). Агенту нужен исходящий HTTPS к `ofd.ru`. Входящих соединений к центру от агентов нет.
+
+## Как работает синхронизация
+
+1. Агент каждые 15 минут (и по команде центра) запрашивает в ОФД список ККТ и чеки по каждой ККТ:
+   первая загрузка — 90 дней окнами по 30 дней, дальше — от последней успешной границы с перекрытием 1 час.
+   Новые чеки (по Id ОФД) получают в локальной БД монотонный номер `seq`.
+2. Центр каждые 5 минут по каждому включённому агенту: `GET /status` → `GET /kkts` → `GET /receipts?after=<курсор>`
+   страницами по 500, курсор сохраняется после каждой записанной страницы.
+3. Дедупликация в центре: по Id документа ОФД, затем по паре «номер ФН + номер ФД». Повторная выдача безопасна.
+4. Если БД агента пересоздана (сменился `instanceId`) или курсор центра больше `maxSeq` агента — курсор
+   сбрасывается в 0 и данные перечитываются (дубли отсекаются).
+5. Кнопка «Синхронизация» в клиенте: центр просит всех агентов собрать свежие данные (`POST /collect`),
+   ждёт окончания (до 3 минут) и забирает новые чеки.
+
+Контракт API агента: [`docs/agent-api.md`](docs/agent-api.md).
+Техническое задание v2.0: [`docs/tz/TZ_v2.0.md`](docs/tz/TZ_v2.0.md) (Word: `docs/tz/ТЗ_v2.0.docx`).
+Техническое задание v2.1: [`docs/tz/ТЗ-v2.1-тара-matrix.md`](docs/tz/ТЗ-v2.1-тара-matrix.md).
+Карта объёмов ИП Яковлева: [`docs/tz/ОБЪЁМ-тары-Яковлев.md`](docs/tz/ОБЪЁМ-тары-Яковлев.md).
+
+## v2.1: тара, RDP, Matrix, Kafka
+
+После установки центра:
+
+1. Вкладка **«Агенты»**: к адресу API агента добавьте блок **хост RDP** (IP, логин, пароль). Пароль уходит на центр, в ответе API только `rdpPasswordSet`, в базе — шифр `v1:…`. Поле после сохранения пустое, подсказка «пароль задан». Пустой пароль при правке сохранённый не затирает.
+2. Вкладка **«Справочник ПЭТ»**: стартовые строки только для ИНН `631227730400` (ИП Яковлев). Другие юрлица заполняются по своим ценам. Кнопка «Пересчитать чеки» применяет справочник к уже загруженным чекам и не шлёт повторные немедленные алерты.
+3. Вкладка **«Тара и разлив»** и плитки дашборда: классы `ok`, `pet_over`, `beer_over`, `unknown_volume`. Допуск 0,1 л на бутылку. Недолив меньше одной бутылки по умолчанию остаётся `pet_over` (настройка `tara_underfill_as_ok`).
+4. Вкладка **«Настройки»**: URL homeserver, комната и токен бота Matrix, адрес Kafka. Токен и пароль SASL — только `PasswordField`, в API не возвращаются. Matrix и Kafka по умолчанию выключены. Ошибка отправки не останавливает сбор.
+5. Ключ шифрования: `CENTER_SECRETS_KEY` (Base64 от 32 байт) или файл `CENTER_SECRETS_KEY_FILE` (по умолчанию `./data/center-secrets.key`, в git не входит). В Docker файл лежит в томе `server_secrets` (`/var/ofd`). Без этого ключа после пересоздания контейнера старые пароли RDP и токен Matrix не прочитаются.
+
+Часовой дайджест Matrix — на 4-й минуте часа Europe/Samara. Немедленный алерт — расхождение тары от 10 л. Сводка по точкам — в 23:00. Схемы Kafka: [`docs/kafka/schemas.md`](docs/kafka/schemas.md).
+
+Проверка правила без боевого ОФД:
 
 ```bash
-OFD_CLIENT_SERVER_URL=http://10.10.50.2:18443 ./scripts/run-client.sh
-# или
-OFD_CLIENT_SERVER_URL=http://192.168.31.196:18443 ./scripts/run-client.sh
+mvn -pl server test -Dtest=VolumeReconcilerTest,RdpAndMatrixApiTest,SecretCipherTest
 ```
 
-Порт на хосте (если 18443 занят; **8080 не трогайте**, если там монитор):
+Полной выгрузки позиций Яковлева в репозитории нет, поэтому счётчики 2127/185/207 автоматически не воспроизводятся. Если положить файл `server/src/test/resources/tara/yakovlev-positions.csv` (колонки `doc;name;price;qty` через `;`, цена в рублях или копейках), тест `fullYakovlevExportMatches2127_185_207` сверит их. Примеры из таблицы объёмов, включая ФД 31782 (240 л, `pet_over`), проверяются без этого файла.
 
-```bash
-OFD_HOST_PORT=18444 docker compose up -d --build
-```
+## Безопасность
 
-Live ОФД:
-
-```bash
-OFD_MODE=live OFD_API_KEY=... OFD_INN=7707083893 docker compose up -d --build
-```
-
-Остановка: `docker compose down` (данные БД в volume `ofd_pgdata` сохраняются).
-
-## Быстрый старт без Docker (demo / mock)
-
-```bash
-# PostgreSQL
-sudo -u postgres createuser -P ofd   # пароль: ofd
-sudo -u postgres createdb -O ofd ofd_marking
-
-# Сервер (mock-данные)
-chmod +x scripts/*.sh
-./scripts/run-server-mock.sh
-# API: http://127.0.0.1:18443/api/health
-
-# Клиент (другой терминал)
-./scripts/run-client.sh
-```
-
-Режим mock задаётся `OFD_MODE=mock` (по умолчанию). Реальный ключ не нужен.
-
-## Установка в прод (Windows Server)
-
-### 1. PostgreSQL
-
-1. Установите PostgreSQL 16+.
-2. Создайте БД `ofd_marking` и пользователя `ofd`.
-3. Проверьте доступ с сервера приложения.
-
-### 2. API KEY в личном кабинете ОФД
-
-1. Войдите в ЛК ОФД.ру.
-2. **Настройки → Управление передачей данных**.
-3. Создайте заявку на доступ к API; ключ появится во вкладке «Ключи доступа к API ОФД».
-4. Срок действия ключа — 1 год. В запросах передаётся как `AuthToken`.
-
-### 3. Сервис (WinSW)
-
-1. Соберите: `mvn -pl server -am -DskipTests package`.
-2. Скопируйте `server/target/ofd-marking-server-*.jar` и `server/src/main/resources/winsw/ofd-marking-server.xml` на сервер.
-3. Скачайте [WinSW](https://github.com/winsw/winsw/releases), переименуйте в `ofd-marking-server.exe`.
-4. Задайте env (или правьте XML): `OFD_MODE=live`, `OFD_API_KEY=...`, `OFD_INN=...` (10 или 12 цифр), `DB_*`.
-5. `ofd-marking-server.exe install` → `start`.
-
-Порт по умолчанию: **18443**.
-
-### 4. Клиент (MSI)
-
-Сборка MSI через `jpackage` на Windows — см. [`scripts/package-msi.md`](scripts/package-msi.md).  
-В настройках клиента укажите URL сервера (`http://<host>:18443`).
+- Ключ API ОФД хранится только в `agent.yml` на RDP клиента; агент его не отдаёт (в `/status` — только признак `apiKeyConfigured`).
+- Доступ к агенту: IP источника в `agent.allowed-ips` (берётся адрес TCP-соединения, заголовки `X-Forwarded-*` не учитываются) **и** заголовок `X-Agent-Token` (сравнение за постоянное время). Иначе 403/401, попытки пишутся в лог.
+- Токен в центре хранится в БД и наружу не отдаётся (в API — только `tokenHint` из 4 последних символов).
+- Пароль RDP, токен Matrix и пароль SASL Kafka хранятся только шифром AES-256-GCM. В лог, Excel и ответы API значения не попадают. В журнале — факт «реквизиты RDP обновлены» / «Настройки Matrix/Kafka обновлены».
+- TLS — по желанию: `server.ssl.*` в `agent.yml` и галка «HTTPS» в карточке агента (сертификат агента должен быть доверенным для JVM центра).
 
 ## Правила маркировки (ФФД 1.2)
 
-Чек маркирован, если **хотя бы одна** позиция:
+Чек маркирован, если **хотя бы одна** позиция содержит код маркировки в теге **1163** (`ProductCode`)
+и/или имеет тег **1212** (`SubjectType`) = **31** или **33**.
+Товарные группы (бакалея, табак, никотинсодержащая, пиво, разливное пиво, вода, молочка, соки) — по правилам
+`nomenclature_rule` в БД центра.
 
-- содержит код маркировки в теге **1163** (`ProductCode` с непустым значением), **и/или**
-- имеет тег **1212** (`SubjectType`) = **31** или **33**.
+## API центра (для клиента)
 
-## Товарные группы
+- `GET /api/trade-points`, `/trade-points/worst`, `/groups`, `/matrix`, `/receipts`, `/receipts/{id}`
+- `GET /api/tara/summary`, `/tara/receipts`, `/tara/by-trade-point`, `/tara/unknown`, `/pet-volumes`
+- `GET|PUT /api/settings`, `GET /api/export/{trade-points|groups|matrix|tara}`
+- Сводка «По юрлицам / По ТТ» с рейтингом ТТ: `GET /api/summary/{trade-points|legal-entities}`, `/summary/method`,
+  `/summary/export?view=…&format=xlsx|csv` — как считается рейтинг: [`docs/summary-tt-rating.md`](docs/summary-tt-rating.md)
+- `GET /api/sync/status`, `POST /api/sync/trigger?collect=true`
+- Агенты: `GET /api/agents`, `POST /api/admin/agents`, `PUT|DELETE /api/admin/agents/{id}`,
+  `POST /api/admin/agents/{id}/test|poll|reset-cursor`
 
-Бакалея, табак, никотинсодержащая, пиво, разливное пиво, вода, молочка, соки — rule-based справочник (`nomenclature_rule` в БД).
-
-## API клиента
-
-- `GET /api/trade-points`, `/trade-points/worst`, `/groups`, `/matrix`
-- `GET /api/receipts`, `/receipts/{id}`
-- `GET|PUT /api/settings`
-- `GET /api/sync/status`, `POST /api/sync/trigger`
-- `GET /api/export/{trade-points|groups|matrix}`
-
-## Документация
-
-- [`docs/requirements.md`](docs/requirements.md) — user stories и AC
-- [`docs/api-mapping.md`](docs/api-mapping.md) — mapping ОФД (допущения Q1–Q4 изолированы)
-- [`docs/roles/`](docs/roles/) — отчёты аналитика / backend / frontend / tester
-
-## Тесты и CI
+## Тесты
 
 ```bash
 mvn clean verify
 ```
 
-Testcontainers (PostgreSQL) + WireMock (ОФД) + e2e collection→metrics. CI: `.github/workflows/ci.yml`.
+- `agent`: WireMock-тест клиента ОФД (ретраи 429), белый список IP (CIDR, IPv6, подмена `X-Forwarded-For`),
+  горячая перезагрузка `allowed-ips` из `agent.yml` (смена адреса, пустой/ошибочный список не применяется),
+  проверка токена, сбор + повторный сбор без дублей, постраничная выдача по курсору.
+- `server`: настоящие mock-агенты внутри теста — регистрация, проверка связи (401/403), агрегация двух агентов,
+  статистика по ТТ и худшие ТТ, инкрементальность, сброс курсора и агент-дубль без дублей чеков,
+  выключение/удаление агентов; PostgreSQL 16 через Testcontainers (пропускается без Docker).
+- Правило тары на примерах из таблицы объёмов (ФД 31782 — `pet_over`, 240 л); пароль RDP и токен Matrix
+  не возвращаются API и не попадают в лог; дедуп агента по `raw_id` и по паре ФН+ФД, лаг `CDateUtc`.
 
 ## Лимиты ОФД
 
-- `receipts-info`: не чаще **1 запроса / 2 с**, окно **≤ 30 суток**, глубина **90 суток**.
-- Основной метод: `/api/integration/v2/inn/{INN}/kkt/{RNM}/receipts-info`.
+`receipts-info`: не чаще 1 запроса / 2 с на агента, окно ≤ 30 суток, глубина 90 суток.
+Метод: `/api/integration/v2/inn/{ИНН}/kkt/{РНМ}/receipts-info?dateFrom&dateTo&AuthToken`.
+
+## Супервайзеры
+
+Группировка ТТ по супервайзерам, уведомления о проблемных точках в личку Matrix и связь с точками монитора ЕСМ — [docs/supervisors.md](docs/supervisors.md).

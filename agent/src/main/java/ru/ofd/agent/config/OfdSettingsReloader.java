@@ -1,0 +1,94 @@
+package ru.ofd.agent.config;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.support.CronExpression;
+import org.springframework.stereotype.Component;
+import ru.ofd.agent.security.AllowlistReloader;
+
+/**
+ * Горячее применение настроек ОФД из agent.yml (окно «Настройки агента» сохраняет файл — служба подхватывает
+ * изменения за ~10 с без перезапуска): ofd.api-key, ofd.inn, ofd.scheduler.cron/enabled, ofd.org-names.
+ * Значения с плейсхолдерами ${...} пропускаются (их задаёт окружение). Ключ ОФД в лог не пишется.
+ */
+@Component
+public class OfdSettingsReloader implements Consumer<Map<?, ?>> {
+    private static final Logger log = LoggerFactory.getLogger(OfdSettingsReloader.class);
+
+    private final OfdProperties props;
+
+    public OfdSettingsReloader(OfdProperties props, AllowlistReloader reloader) {
+        this.props = props;
+        reloader.addListener(this);
+    }
+
+    @Override
+    public void accept(Map<?, ?> root) {
+        Object ofdNode = root.get("ofd");
+        if (!(ofdNode instanceof Map<?, ?> ofd)) return;
+        String key = str(get(ofd, "api-key", "apiKey"));
+        if (usable(key) && !key.equals(props.getApiKey())) {
+            props.setApiKey(key);
+            log.info("Ключ API ОФД обновлён из agent.yml (применён без перезапуска)");
+        }
+        String inn = str(ofd.get("inn"));
+        if (usable(inn) && !inn.equals(props.getInn())) {
+            for (String i : inn.split("[,;\\s]+")) {
+                if (!i.isBlank() && !i.trim().matches("^\\d{10}(\\d{2})?$")) {
+                    log.error("ИНН в agent.yml неверный ('{}'), список юрлиц не изменён", i.trim());
+                    return;
+                }
+            }
+            String before = props.getInns().toString();
+            props.setInn(inn);
+            log.info("Список юрлиц обновлён из agent.yml: {} -> {}", before, props.getInns());
+        }
+        Object sched = ofd.get("scheduler");
+        if (sched instanceof Map<?, ?> sm) {
+            String cron = str(sm.get("cron"));
+            if (usable(cron) && !cron.equals(props.getScheduler().getCron())) {
+                if (CronExpression.isValidExpression(cron)) {
+                    log.info("Расписание сбора обновлено: «{}» -> «{}»", props.getScheduler().getCron(), cron);
+                    props.getScheduler().setCron(cron);
+                } else {
+                    log.error("Расписание в agent.yml неверное ('{}'), оставляю «{}»", cron, props.getScheduler().getCron());
+                }
+            }
+            Object en = sm.get("enabled");
+            if (en != null && usable(en.toString())) {
+                boolean b = Boolean.parseBoolean(en.toString());
+                if (b != props.getScheduler().isEnabled()) {
+                    props.getScheduler().setEnabled(b);
+                    log.info("Сбор по расписанию {}", b ? "включён" : "выключен");
+                }
+            }
+        }
+        Object names = get(ofd, "org-names", "orgNames");
+        if (names instanceof Map<?, ?> nm) {
+            Map<String, String> m = new LinkedHashMap<>();
+            nm.forEach((k, v) -> {
+                if (k != null && v != null && !v.toString().isBlank()) m.put(k.toString(), v.toString().trim());
+            });
+            if (!Objects.equals(m, props.getOrgNames())) {
+                props.setOrgNames(m);
+                log.info("Ручные названия юрлиц обновлены ({} шт.)", m.size());
+            }
+        }
+    }
+
+    private static Object get(Map<?, ?> m, String a, String b) {
+        return m.containsKey(a) ? m.get(a) : m.get(b);
+    }
+
+    private static String str(Object o) {
+        return o == null ? null : o.toString().trim();
+    }
+
+    private static boolean usable(String v) {
+        return v != null && !v.isEmpty() && !v.contains("${");
+    }
+}
