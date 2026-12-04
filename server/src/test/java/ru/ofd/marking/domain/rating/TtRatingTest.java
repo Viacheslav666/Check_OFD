@@ -52,19 +52,21 @@ class TtRatingTest {
     }
 
     @Test
-    void ranksWorstFirstByShareOfUnmarkedSalesInMarkedGroups() {
+    void ranksWorstFirstByShareOfUnmarkedReceipts() {
         List<Map<String, Object>> out = rows().stream().map(TtRating.Row::toMap).toList();
-        assertThat(out).extracting(m -> m.get("tradePointId")).containsExactly(3L, 1L, 2L, 4L);
-        assertThat(out).extracting(m -> m.get("rank")).containsExactly(1, 2, 3, null);
-        assertThat(out.get(0).get("unmarkedPercent")).isEqualTo(40.0);
-        assertThat(out.get(1).get("unmarkedPercent")).isEqualTo(25.0);
-        assertThat(out.get(2).get("unmarkedPercent")).isEqualTo(5.0);
-        assertThat(out.get(3).get("unmarkedPercent")).isNull();
+        // ТТ4: 10/10 = 100 %, ТТ3: 70/80 = 87,5 %, ТТ1: 40/100 = 40 %, ТТ2: 5/50 = 10 %
+        assertThat(out).extracting(m -> m.get("tradePointId")).containsExactly(4L, 3L, 1L, 2L);
+        assertThat(out).extracting(m -> m.get("rank")).containsExactly(1, 2, 3, 4);
+        assertThat(out.get(0).get("unmarkedPercent")).isEqualTo(100.0);
+        assertThat(out.get(1).get("unmarkedPercent")).isEqualTo(87.5);
+        assertThat(out.get(2).get("unmarkedPercent")).isEqualTo(40.0);
+        assertThat(out.get(3).get("unmarkedPercent")).isEqualTo(10.0);
+        assertThat(out.get(2).get("plainReceipts")).isEqualTo(40L);
     }
 
     @Test
     void rowCarriesNameAddressKktOrgAndExistingMetrics() {
-        Map<String, Object> tt1 = rows().get(1).toMap();
+        Map<String, Object> tt1 = rows().get(2).toMap();
         assertThat(tt1.get("tradePoint")).isEqualTo("Самара, Ленина 1");
         assertThat(tt1.get("address")).isEqualTo("Самара, Ленина 1");
         assertThat(tt1.get("kkts")).isEqualTo("0001, 0002");
@@ -88,7 +90,7 @@ class TtRatingTest {
         List<TtRating.Row> sorted = TtRating.sort(rows(), "unmarkedPercent", "asc");
         assertThat(sorted).extracting(TtRating.Row::tradePointId).containsExactly(2L, 1L, 3L, 4L);
         // место не меняется от сортировки таблицы
-        assertThat(sorted).extracting(TtRating.Row::rank).containsExactly(3, 2, 1, null);
+        assertThat(sorted).extracting(TtRating.Row::rank).containsExactly(4, 3, 2, 1);
     }
 
     @Test
@@ -98,22 +100,25 @@ class TtRatingTest {
         assertThat(TtRating.sort(rows(), "tradePoint", "asc")).extracting(TtRating.Row::tradePointId)
                 .containsExactly(4L, 1L, 3L, 2L);
         assertThat(TtRating.sort(rows(), "rank", "asc")).extracting(TtRating.Row::tradePointId)
-                .containsExactly(3L, 1L, 2L, 4L);
+                .containsExactly(4L, 3L, 1L, 2L);
+        assertThat(TtRating.sort(rows(), "plainReceipts", "desc")).extracting(TtRating.Row::tradePointId)
+                .containsExactly(3L, 1L, 4L, 2L);
         assertThatThrownBy(() -> TtRating.sort(rows(), "drop table", "asc"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void customMarkedGroupsChangeTheRating() {
-        // для пива: ТТ1 5/20, ТТ2 только пивные чеки 1/10 = 10 %, ТТ3 (молочка) вне рейтинга
+    void customMarkedGroupsChangeOnlyDetailColumns() {
+        // доля считается по всем чекам, список групп меняет только детализацию
         TtRating.Facts beerFacts = new TtRating.Facts(
                 facts().receipts(), facts().items(), facts().tara(), facts().kkts(),
                 List.of(new TtRating.MarkableReceiptFact(1L, "111", 20, 5),
                         new TtRating.MarkableReceiptFact(2L, "111", 10, 1)));
         List<TtRating.Row> beerOnly = TtRating.byTradePoint(beerFacts, POINTS, List.of(ProductGroup.BEER), i -> i);
-        assertThat(beerOnly).extracting(TtRating.Row::tradePointId).containsExactly(1L, 2L, 3L, 4L);
-        assertThat(beerOnly.get(1).toMap().get("unmarkedPercent")).isEqualTo(10.0);
-        assertThat(beerOnly.get(2).rank()).isNull();
+        assertThat(beerOnly).extracting(TtRating.Row::tradePointId).containsExactly(4L, 3L, 1L, 2L);
+        assertThat(beerOnly.get(2).toMap().get("unmarkedPercent")).isEqualTo(40.0);
+        assertThat(beerOnly.get(1).toMap().get("markedGroupItems")).isEqualTo(0L);
+        assertThat(beerOnly.get(1).rank()).isEqualTo(2);
     }
 
     @Test
@@ -142,11 +147,13 @@ class TtRatingTest {
         Map<String, Object> malakhov = out.get(1);
         assertThat(malakhov.get("tradePoints")).isEqualTo(2L);
         assertThat(malakhov.get("receipts")).isEqualTo(150L);
+        assertThat(malakhov.get("plainReceipts")).isEqualTo(45L);
+        assertThat(malakhov.get("unmarkedPercent")).isEqualTo(30.0);
         assertThat(malakhov.get("markedGroupItems")).isEqualTo(40L);
         assertThat(malakhov.get("unmarkedItems")).isEqualTo(6L);
-        assertThat(malakhov.get("markedGroupReceipts")).isEqualTo(40L);
-        assertThat(malakhov.get("unmarkedGroupReceipts")).isEqualTo(6L);
-        assertThat(malakhov.get("unmarkedPercent")).isEqualTo(15.0);
         assertThat(out.get(0).get("tradePoints")).isEqualTo(2L);
+        assertThat(out.get(0).get("receipts")).isEqualTo(90L);
+        assertThat(out.get(0).get("plainReceipts")).isEqualTo(80L);
+        assertThat(out.get(0).get("unmarkedPercent")).isEqualTo(88.9);
     }
 }

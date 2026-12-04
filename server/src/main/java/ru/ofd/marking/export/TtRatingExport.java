@@ -15,9 +15,11 @@ public final class TtRatingExport {
     public static final List<String[]> TRADE_POINT_COLUMNS = List.of(
             col("rank", "Место"), col("tradePoint", "ТТ"), col("address", "Адрес"), col("place", "Место расчётов"),
             col("kkts", "ККТ"), col("orgName", "Юрлицо"), col("supervisorName", "Супервайзер"), col("receipts", "Чеков"),
-            col("markedReceipts", "Чеков с маркой"), col("markedReceiptsPercent", "Доля чеков с маркой, %"),
-            col("markedGroupReceipts", "Чеков с маркируемыми группами"), col("unmarkedGroupReceipts", "Чеков без марки"),
+            col("markedReceipts", "Чеков с маркой"), col("plainReceipts", "Чеков без марки"),
             col("unmarkedPercent", "Доля без марки, %"),
+            col("markedReceiptsPercent", "Доля чеков с маркой, %"),
+            col("markedGroupReceipts", "Чеков с маркируемыми группами"),
+            col("unmarkedGroupReceipts", "Чеков маркируемых групп без марки"),
             col("markedGroupItems", "Позиций маркируемых групп"), col("markedGroupItemsMarked", "Из них с маркой"),
             col("unmarkedItems", "Позиций без марки"),
             col("beerItems", "Пиво, позиций"), col("beerUnmarked", "Пиво без марки"),
@@ -26,9 +28,11 @@ public final class TtRatingExport {
 
     public static final List<String[]> LEGAL_ENTITY_COLUMNS = List.of(
             col("rank", "Место"), col("orgName", "Юрлицо"), col("tradePoints", "ТТ"), col("receipts", "Чеков"),
-            col("markedReceipts", "Чеков с маркой"), col("markedReceiptsPercent", "Доля чеков с маркой, %"),
-            col("markedGroupReceipts", "Чеков с маркируемыми группами"), col("unmarkedGroupReceipts", "Чеков без марки"),
+            col("markedReceipts", "Чеков с маркой"), col("plainReceipts", "Чеков без марки"),
             col("unmarkedPercent", "Доля без марки, %"),
+            col("markedReceiptsPercent", "Доля чеков с маркой, %"),
+            col("markedGroupReceipts", "Чеков с маркируемыми группами"),
+            col("unmarkedGroupReceipts", "Чеков маркируемых групп без марки"),
             col("markedGroupItems", "Позиций маркируемых групп"), col("markedGroupItemsMarked", "Из них с маркой"),
             col("unmarkedItems", "Позиций без марки"),
             col("beerItems", "Пиво, позиций"), col("beerUnmarked", "Пиво без марки"),

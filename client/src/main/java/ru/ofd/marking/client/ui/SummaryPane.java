@@ -25,7 +25,7 @@ import ru.ofd.marking.client.ApiClient;
 
 /**
  * Сводка с переключателем «По юрлицам / По ТТ». В разрезе ТТ — рейтинг точек: место 1 — худшая
- * (самая высокая доля чеков без марки среди чеков с товаром маркируемых групп). Период и юрлицо фильтруют обе таблицы.
+ * (самая высокая доля чеков без единой марки среди всех чеков прихода за период). Период и юрлицо фильтруют обе таблицы.
  */
 public class SummaryPane {
 
@@ -38,9 +38,9 @@ public class SummaryPane {
             c("rank", "Место", 60), c("tradePoint", "Торговая точка", 330), c("orgName", "Юрлицо", 150),
             c("supervisorName", "Супервайзер", 130),
             c("kkts", "ККТ", 135), c("receipts", "Чеков", 70), c("markedReceipts", "С маркой", 80),
+            c("plainReceipts", "Чеков без марки", 115), c("unmarkedPercent", "Доля без марки, %", 125),
             c("markedReceiptsPercent", "С маркой, %", 90),
-            c("markedGroupReceipts", "Чеков марк. групп", 125), c("unmarkedGroupReceipts", "Чеков без марки", 115),
-            c("unmarkedPercent", "Доля без марки, %", 125),
+            c("markedGroupReceipts", "Чеков марк. групп", 125), c("unmarkedGroupReceipts", "Чеков марк. групп без марки", 160),
             c("markedGroupItems", "Поз. марк. групп", 115), c("unmarkedItems", "Поз. без марки", 105),
             c("beerUnmarked", "Пиво без марки", 105), c("petOver", "Лишняя тара", 90),
             c("beerOver", "Пива > тары", 90), c("revenueRub", "Выручка, ₽", 110));
@@ -48,9 +48,9 @@ public class SummaryPane {
     static final List<String[]> ORG_COLUMNS = List.of(
             c("rank", "Место", 60), c("orgName", "Юрлицо", 230), c("tradePoints", "ТТ", 60),
             c("receipts", "Чеков", 70), c("markedReceipts", "С маркой", 80),
+            c("plainReceipts", "Чеков без марки", 115), c("unmarkedPercent", "Доля без марки, %", 125),
             c("markedReceiptsPercent", "С маркой, %", 90),
-            c("markedGroupReceipts", "Чеков марк. групп", 125), c("unmarkedGroupReceipts", "Чеков без марки", 115),
-            c("unmarkedPercent", "Доля без марки, %", 125),
+            c("markedGroupReceipts", "Чеков марк. групп", 125), c("unmarkedGroupReceipts", "Чеков марк. групп без марки", 160),
             c("markedGroupItems", "Поз. марк. групп", 115), c("unmarkedItems", "Поз. без марки", 105),
             c("beerUnmarked", "Пиво без марки", 105), c("petOver", "Лишняя тара", 90),
             c("beerOver", "Пива > тары", 90), c("revenueRub", "Выручка, ₽", 110));
@@ -177,9 +177,8 @@ public class SummaryPane {
     }
 
     static String defaultHint() {
-        return "Рейтинг: место 1 — худшая точка. Доля без марки = чеков с товаром маркируемых групп, в которых нет ни одной марки "
-                + "/ всех чеков с товаром этих групп (пиво, табак, никотин, вода, молочка, соки). Учитываются продажи, "
-                + "возвраты — по настройке тары. «—» — за период не было продаж маркируемых групп. "
+        return "Рейтинг: место 1 — худшая точка. Доля без марки = чеков без единой марки / всех чеков прихода за период. "
+                + "Возвраты и расходы не входят. «—» — за период не было чеков. "
                 + "Клик по заголовку сортирует по любому столбцу.";
     }
 
@@ -288,15 +287,15 @@ public class SummaryPane {
         long rated = 0;
         for (Map<String, Object> r : rows) {
             receipts += num(r.get("receipts"));
-            items += num(r.get("markedGroupReceipts"));
-            unmarked += num(r.get("unmarkedGroupReceipts"));
+            items += num(r.get("markedReceipts"));
+            unmarked += num(r.get("plainReceipts"));
             if (r.get("rank") != null) {
                 rated++;
             }
         }
-        String share = items == 0 ? "—" : String.format(Locale.ROOT, "%.1f%%", unmarked * 100.0 / items);
+        String share = receipts == 0 ? "—" : String.format(Locale.ROOT, "%.1f%%", unmarked * 100.0 / receipts);
         return (orgs ? "Юрлиц: " : "ТТ: ") + rows.size() + " (в рейтинге " + rated + "), чеков " + receipts
-                + ", чеков с маркируемыми группами " + items + ", из них без марки " + unmarked + " (" + share + ")";
+                + ", с маркой " + items + ", без марки " + unmarked + " (" + share + ")";
     }
 
     private void updateOrgs(List<Map<String, Object>> orgRows) {

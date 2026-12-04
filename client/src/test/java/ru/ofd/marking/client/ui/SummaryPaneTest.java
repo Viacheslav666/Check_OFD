@@ -37,11 +37,11 @@ class SummaryPaneTest {
 
     @Test
     void totalsAndTop3Highlight() {
-        Map<String, Object> worst = new HashMap<>(Map.of("rank", 1, "receipts", 10, "markedGroupReceipts", 4,
-                "unmarkedGroupReceipts", 3, "unmarkedPercent", 75.0));
-        Map<String, Object> unrated = new HashMap<>(Map.of("receipts", 5, "markedGroupReceipts", 0, "unmarkedGroupReceipts", 0));
+        Map<String, Object> worst = new HashMap<>(Map.of("rank", 1, "receipts", 10, "markedReceipts", 7,
+                "plainReceipts", 3, "unmarkedPercent", 30.0));
+        Map<String, Object> unrated = new HashMap<>(Map.of("receipts", 5, "markedReceipts", 0, "plainReceipts", 5));
         unrated.put("rank", null);
-        assertEquals("ТТ: 2 (в рейтинге 1), чеков 15, чеков с маркируемыми группами 4, из них без марки 3 (75.0%)",
+        assertEquals("ТТ: 2 (в рейтинге 1), чеков 15, с маркой 7, без марки 8 (53.3%)",
                 SummaryPane.totalsText(List.of(worst, unrated), false));
         assertTrue(SummaryPane.isTop3(worst));
         assertFalse(SummaryPane.isTop3(unrated));

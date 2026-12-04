@@ -107,10 +107,11 @@ public class TradePointRatingService {
         m.put("markedGroups", groups.stream().map(Enum::name).toList());
         m.put("markedGroupsRu", groups.stream().map(ProductGroup::getTitleRu).toList());
         m.put("includeReturns", settings.flag("tara_include_returns", false));
-        m.put("formula", "Доля без марки = чеков с товаром маркируемых групп, в которых нет ни одной марки "
-                + "/ всех чеков с товаром этих групп × 100. Нет ни одной марки — в чеке нет позиций с кодом маркировки "
-                + "(has_marked_goods = false). Место 1 — худшая точка (самая высокая доля). При равенстве: больше чеков "
-                + "без марки, затем больше чеков с проблемной тарой. Точки без чеков с товаром маркируемых групп без места, в конце.");
+        m.put("formula", "Доля без марки = чеков без единой марки / всех чеков точки за период × 100. "
+                + "Нет единой марки — has_marked_goods = false. Учитываются чеки прихода (продажи); "
+                + "возвраты и расходы не входят (если включена tara_include_returns — возвраты тоже считаются). "
+                + "Место 1 — худшая точка (самая высокая доля). При равенстве: больше чеков без марки, "
+                + "затем больше чеков с проблемной тарой. Точки без чеков за период без места, в конце.");
         return m;
     }
 
@@ -142,7 +143,7 @@ public class TradePointRatingService {
         StringBuilder sb = new StringBuilder();
         if (!rows.isEmpty()) {
             sb.append(split ? "Рейтинг ТТ без супервайзера (худшие " : "Рейтинг ТТ (худшие ").append(rows.size())
-                    .append(", доля чеков без марки в чеках с маркируемыми группами)\n");
+                    .append(", доля чеков без марки среди всех чеков)\n");
             for (Map<String, Object> r : rows) {
                 sb.append(ratingLine(r)).append('\n');
             }
@@ -172,9 +173,8 @@ public class TradePointRatingService {
                 .append(" — ").append(r.get("orgName"))
                 .append(": ").append(r.get("unmarkedPercent") == null ? "—"
                         : String.format(Locale.ROOT, "%.1f%%", ((Number) r.get("unmarkedPercent")).doubleValue()))
-                .append(" (без марки ").append(r.get("unmarkedGroupReceipts")).append(" из ")
-                .append(r.get("markedGroupReceipts"))
-                .append(" чек., всего чеков ").append(r.get("receipts"));
+                .append(" (без марки ").append(r.get("plainReceipts")).append(" из ")
+                .append(r.get("receipts")).append(" чек.");
         long tara = num(r.get("petOver")) + num(r.get("beerOver"));
         if (tara > 0) {
             sb.append(", тара не сходится в ").append(tara).append(" чек.");

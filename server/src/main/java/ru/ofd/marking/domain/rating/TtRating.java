@@ -27,14 +27,14 @@ import ru.ofd.marking.domain.ProductGroup;
  *   <li>тара — классы {@code pet_over} / {@code beer_over} из {@code receipt_tara} (как во вкладке «Тара и разлив»).</li>
  * </ul>
  *
- * <p><b>Показатель рейтинга</b> — доля чеков без маркировки среди чеков с товаром маркируемых групп:
- * {@code unmarkedPercent = чеков с товаром маркируемых групп, в которых нет ни одной марки
- * / всех чеков с товаром этих групп × 100}.
- * «Нет ни одной марки» — {@code receipt.has_marked_goods = false} (как на дашборде).
- * Маркируемые группы задаются настройкой {@code tt_rating_marked_groups} (по умолчанию {@link #DEFAULT_MARKED_GROUPS}).
- * Чем выше доля — тем хуже точка. Точки без таких чеков за период в рейтинг не попадают
+ * <p><b>Показатель рейтинга</b> — доля чеков без единой марки среди всех чеков точки за период:
+ * {@code unmarkedPercent = чеков с has_marked_goods = false / всех чеков точки × 100}.
+ * В знаменатель входят чеки прихода (продажи); возвраты и расходы отбрасываются тем же правилом, что в сводке тары
+ * ({@code OperationKinds.inTaraDigest}, настройка {@code tara_include_returns}).
+ * Маркируемые группы ({@code tt_rating_marked_groups}, по умолчанию {@link #DEFAULT_MARKED_GROUPS}) остаются
+ * в сводке как детализация и на место / «Долю без марки, %» не влияют.
+ * Чем выше доля — тем хуже точка. Точки без чеков за период в рейтинг не попадают
  * (место пустое) и стоят в конце списка при любом направлении сортировки.
- * Позиции маркируемых групп остаются в сводке как детализация, но место и «Доля без марки, %» считаются по чекам.
  *
  * <p>Порядок «сначала худшие»: доля без марки ↓, затем число чеков без марки ↓, затем чеков с проблемной тарой ↓,
  * затем название ТТ. «Сначала лучшие» — тот же ключ в обратном порядке. Место (rank) всегда считается по
@@ -180,18 +180,18 @@ public final class TtRating {
         return out;
     }
 
-    /** «Сначала худшие»; точки без чеков с товаром маркируемых групп — в конце. */
+    /** «Сначала худшие»; точки без чеков за период — в конце. */
     public static final Comparator<Row> WORST_FIRST = Comparator
             .comparing((Row r) -> r.rated() ? 0 : 1)
             .thenComparing(Comparator.comparingDouble((Row r) -> r.rated() ? r.unmarkedPercent() : 0).reversed())
-            .thenComparing(Comparator.comparingLong((Row r) -> r.unmarkedGroupReceipts).reversed())
+            .thenComparing(Comparator.comparingLong((Row r) -> r.plainReceipts()).reversed())
             .thenComparing(Comparator.comparingLong((Row r) -> r.petOver + r.beerOver).reversed())
             .thenComparing(r -> r.tradePoint == null ? "" : r.tradePoint.toLowerCase(Locale.ROOT));
 
     /**
      * Сортировка таблицы. {@code sort = unmarkedPercent} (или пусто / rank) — рейтинговый ключ:
      * {@code desc} — сначала худшие, {@code asc} — сначала лучшие. Любой другой столбец из {@link #SORT_KEYS}
-     * сортируется по значению; строки без значения (например, без чеков с маркируемыми группами) всегда в конце.
+     * сортируется по значению; строки без значения (например, без чеков за период) всегда в конце.
      */
     public static List<Row> sort(List<Row> rows, String sort, String dir) {
         boolean asc = "asc".equalsIgnoreCase(dir);
@@ -270,15 +270,19 @@ public final class TtRating {
         }
 
         public boolean rated() {
-            return markedGroupReceipts > 0;
+            return receipts > 0;
         }
 
         public long unmarkedItems() {
             return markedGroupItems - markedGroupItemsMarked;
         }
 
+        public long plainReceipts() {
+            return receipts - markedReceipts;
+        }
+
         public double unmarkedPercent() {
-            return markedGroupReceipts == 0 ? 0 : unmarkedGroupReceipts * 100.0 / markedGroupReceipts;
+            return receipts == 0 ? 0 : plainReceipts() * 100.0 / receipts;
         }
 
         public Integer rank() {

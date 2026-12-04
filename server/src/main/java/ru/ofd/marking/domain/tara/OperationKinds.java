@@ -12,7 +12,7 @@ public final class OperationKinds {
             return true;
         }
         String s = operationType.trim().toLowerCase(Locale.ROOT);
-        if (s.contains("return") || s.contains("возврат") || s.equals("2") || s.equals("4")) {
+        if (s.contains("return") || s.contains("refund") || s.contains("возврат") || s.equals("2") || s.equals("4")) {
             return false;
         }
         return !(s.contains("expense") || s.contains("расход") || s.equals("3"));
