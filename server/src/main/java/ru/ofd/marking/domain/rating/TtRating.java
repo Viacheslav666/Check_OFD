@@ -27,13 +27,16 @@ import ru.ofd.marking.domain.ProductGroup;
  *   <li>тара — классы {@code pet_over} / {@code beer_over} из {@code receipt_tara} (как во вкладке «Тара и разлив»).</li>
  * </ul>
  *
- * <p><b>Показатель рейтинга</b> — доля продаж без марки в маркируемых группах:
- * {@code unmarkedPercent = позиций без марки в маркируемых группах / всех позиций этих групп × 100}.
+ * <p><b>Показатель рейтинга</b> — доля чеков без маркировки среди чеков с товаром маркируемых групп:
+ * {@code unmarkedPercent = чеков с товаром маркируемых групп, в которых нет ни одной марки
+ * / всех чеков с товаром этих групп × 100}.
+ * «Нет ни одной марки» — {@code receipt.has_marked_goods = false} (как на дашборде).
  * Маркируемые группы задаются настройкой {@code tt_rating_marked_groups} (по умолчанию {@link #DEFAULT_MARKED_GROUPS}).
- * Чем выше доля — тем хуже точка. Точки без продаж маркируемых групп за период в рейтинг не попадают
+ * Чем выше доля — тем хуже точка. Точки без таких чеков за период в рейтинг не попадают
  * (место пустое) и стоят в конце списка при любом направлении сортировки.
+ * Позиции маркируемых групп остаются в сводке как детализация, но место и «Доля без марки, %» считаются по чекам.
  *
- * <p>Порядок «сначала худшие»: доля без марки ↓, затем число позиций без марки ↓, затем чеков с проблемной тарой ↓,
+ * <p>Порядок «сначала худшие»: доля без марки ↓, затем число чеков без марки ↓, затем чеков с проблемной тарой ↓,
  * затем название ТТ. «Сначала лучшие» — тот же ключ в обратном порядке. Место (rank) всегда считается по
  * порядку «сначала худшие», так что №1 — худшая точка, независимо от выбранной сортировки таблицы.
  */
@@ -46,6 +49,7 @@ public final class TtRating {
     /** Столбцы, по которым разрешена сортировка (ключи строк {@link Row#toMap()}). */
     public static final List<String> SORT_KEYS = List.of(
             "rank", "tradePoint", "orgName", "receipts", "markedReceipts", "plainReceipts", "markedReceiptsPercent",
+            "markedGroupReceipts", "unmarkedGroupReceipts",
             "markedGroupItems", "markedGroupItemsMarked", "unmarkedItems", "unmarkedPercent", "beerItems",
             "beerUnmarked", "petOver", "beerOver", "revenueRub", "tradePoints");
 
@@ -58,13 +62,18 @@ public final class TtRating {
     public record ItemFact(Long tradePointId, String inn, ProductGroup group, long items, long markedItems) {
     }
 
+    /** Чеки с товаром маркируемых групп (знаменатель) и из них без единой марки (числитель). Группы уже отобраны в запросе. */
+    public record MarkableReceiptFact(Long tradePointId, String inn, long receipts, long unmarkedReceipts) {
+    }
+
     public record TaraFact(Long tradePointId, String inn, String taraClass, long receipts) {
     }
 
     public record KktFact(Long tradePointId, String regNumber) {
     }
 
-    public record Facts(List<ReceiptFact> receipts, List<ItemFact> items, List<TaraFact> tara, List<KktFact> kkts) {
+    public record Facts(List<ReceiptFact> receipts, List<ItemFact> items, List<TaraFact> tara, List<KktFact> kkts,
+                        List<MarkableReceiptFact> markableReceipts) {
     }
 
     private TtRating() {
@@ -142,6 +151,14 @@ public final class TtRating {
                 r.beerUnmarked += f.items() - f.markedItems();
             }
         }
+        if (facts.markableReceipts() != null) {
+            for (MarkableReceiptFact f : facts.markableReceipts()) {
+                Row r = rowFor.apply(new Key(f.tradePointId(), f.inn()));
+                r.inns.add(nz(f.inn()));
+                r.markedGroupReceipts += f.receipts();
+                r.unmarkedGroupReceipts += f.unmarkedReceipts();
+            }
+        }
         for (TaraFact f : facts.tara()) {
             Row r = rowFor.apply(new Key(f.tradePointId(), f.inn()));
             r.inns.add(nz(f.inn()));
@@ -163,18 +180,18 @@ public final class TtRating {
         return out;
     }
 
-    /** «Сначала худшие»; точки без продаж маркируемых групп — в конце. */
+    /** «Сначала худшие»; точки без чеков с товаром маркируемых групп — в конце. */
     public static final Comparator<Row> WORST_FIRST = Comparator
             .comparing((Row r) -> r.rated() ? 0 : 1)
             .thenComparing(Comparator.comparingDouble((Row r) -> r.rated() ? r.unmarkedPercent() : 0).reversed())
-            .thenComparing(Comparator.comparingLong((Row r) -> r.unmarkedItems()).reversed())
+            .thenComparing(Comparator.comparingLong((Row r) -> r.unmarkedGroupReceipts).reversed())
             .thenComparing(Comparator.comparingLong((Row r) -> r.petOver + r.beerOver).reversed())
             .thenComparing(r -> r.tradePoint == null ? "" : r.tradePoint.toLowerCase(Locale.ROOT));
 
     /**
      * Сортировка таблицы. {@code sort = unmarkedPercent} (или пусто / rank) — рейтинговый ключ:
      * {@code desc} — сначала худшие, {@code asc} — сначала лучшие. Любой другой столбец из {@link #SORT_KEYS}
-     * сортируется по значению; строки без значения (например, без маркируемых продаж) всегда в конце.
+     * сортируется по значению; строки без значения (например, без чеков с маркируемыми группами) всегда в конце.
      */
     public static List<Row> sort(List<Row> rows, String sort, String dir) {
         boolean asc = "asc".equalsIgnoreCase(dir);
@@ -232,6 +249,8 @@ public final class TtRating {
         long receipts;
         long markedReceipts;
         long sumKopecks;
+        long markedGroupReceipts;
+        long unmarkedGroupReceipts;
         long markedGroupItems;
         long markedGroupItemsMarked;
         long beerItems;
@@ -251,7 +270,7 @@ public final class TtRating {
         }
 
         public boolean rated() {
-            return markedGroupItems > 0;
+            return markedGroupReceipts > 0;
         }
 
         public long unmarkedItems() {
@@ -259,7 +278,7 @@ public final class TtRating {
         }
 
         public double unmarkedPercent() {
-            return markedGroupItems == 0 ? 0 : unmarkedItems() * 100.0 / markedGroupItems;
+            return markedGroupReceipts == 0 ? 0 : unmarkedGroupReceipts * 100.0 / markedGroupReceipts;
         }
 
         public Integer rank() {
@@ -289,6 +308,8 @@ public final class TtRating {
             m.put("markedReceipts", markedReceipts);
             m.put("plainReceipts", receipts - markedReceipts);
             m.put("markedReceiptsPercent", receipts == 0 ? null : round1(markedReceipts * 100.0 / receipts));
+            m.put("markedGroupReceipts", markedGroupReceipts);
+            m.put("unmarkedGroupReceipts", unmarkedGroupReceipts);
             m.put("markedGroupItems", markedGroupItems);
             m.put("markedGroupItemsMarked", markedGroupItemsMarked);
             m.put("unmarkedItems", unmarkedItems());

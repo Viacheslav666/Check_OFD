@@ -16,8 +16,10 @@ public final class TtRatingExport {
             col("rank", "Место"), col("tradePoint", "ТТ"), col("address", "Адрес"), col("place", "Место расчётов"),
             col("kkts", "ККТ"), col("orgName", "Юрлицо"), col("supervisorName", "Супервайзер"), col("receipts", "Чеков"),
             col("markedReceipts", "Чеков с маркой"), col("markedReceiptsPercent", "Доля чеков с маркой, %"),
+            col("markedGroupReceipts", "Чеков с маркируемыми группами"), col("unmarkedGroupReceipts", "Чеков без марки"),
+            col("unmarkedPercent", "Доля без марки, %"),
             col("markedGroupItems", "Позиций маркируемых групп"), col("markedGroupItemsMarked", "Из них с маркой"),
-            col("unmarkedItems", "Без марки"), col("unmarkedPercent", "Доля без марки, %"),
+            col("unmarkedItems", "Позиций без марки"),
             col("beerItems", "Пиво, позиций"), col("beerUnmarked", "Пиво без марки"),
             col("petOver", "Лишняя тара, чеков"), col("beerOver", "Пива больше тары, чеков"),
             col("revenueRub", "Выручка, ₽"));
@@ -25,8 +27,10 @@ public final class TtRatingExport {
     public static final List<String[]> LEGAL_ENTITY_COLUMNS = List.of(
             col("rank", "Место"), col("orgName", "Юрлицо"), col("tradePoints", "ТТ"), col("receipts", "Чеков"),
             col("markedReceipts", "Чеков с маркой"), col("markedReceiptsPercent", "Доля чеков с маркой, %"),
+            col("markedGroupReceipts", "Чеков с маркируемыми группами"), col("unmarkedGroupReceipts", "Чеков без марки"),
+            col("unmarkedPercent", "Доля без марки, %"),
             col("markedGroupItems", "Позиций маркируемых групп"), col("markedGroupItemsMarked", "Из них с маркой"),
-            col("unmarkedItems", "Без марки"), col("unmarkedPercent", "Доля без марки, %"),
+            col("unmarkedItems", "Позиций без марки"),
             col("beerItems", "Пиво, позиций"), col("beerUnmarked", "Пиво без марки"),
             col("petOver", "Лишняя тара, чеков"), col("beerOver", "Пива больше тары, чеков"),
             col("revenueRub", "Выручка, ₽"));

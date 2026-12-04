@@ -129,17 +129,24 @@ class SummaryRatingApiTest extends IntegrationTestBase {
     @Test
     void byTradePointRanksWorstFirstWithOrgNames() {
         List<Map<String, Object>> rows = get("/api/summary/trade-points?from=" + FROM + "&to=" + TO);
+        // доля по чекам: Тольятти 3/4 = 75 %; Сызрань 0/1 (в чеке есть марка, хотя 1 из 2 пачек без марки);
+        // Самара 0/4. При равенстве 0 % — по названию: Самара, затем Сызрань.
         assertThat(rows).extracting(r -> r.get("tradePoint"))
-                .containsExactly("Тольятти, Мира 2 — магазин", "Сызрань, Гая 3 — киоск", "Самара, Ленина 1 — магазин");
+                .containsExactly("Тольятти, Мира 2 — магазин", "Самара, Ленина 1 — магазин", "Сызрань, Гая 3 — киоск");
         Map<String, Object> worst = rows.get(0);
         assertThat(worst.get("rank")).isEqualTo(1);
         assertThat(worst.get("orgName")).isEqualTo("ИП Малахов");
         assertThat(worst.get("receipts")).isEqualTo(4);   // возврат не считается
         assertThat(worst.get("beerItems")).isEqualTo(4);
         assertThat(worst.get("unmarkedItems")).isEqualTo(3);
+        assertThat(worst.get("markedGroupReceipts")).isEqualTo(4);
+        assertThat(worst.get("unmarkedGroupReceipts")).isEqualTo(3);
         assertThat(worst.get("unmarkedPercent")).isEqualTo(75.0);
         assertThat(worst.get("kkts")).isEqualTo("0000000000000202");
-        assertThat(rows.get(1).get("orgName")).isEqualTo("ООО Ромашка");
+        assertThat(rows.get(1).get("unmarkedPercent")).isEqualTo(0.0);
+        assertThat(rows.get(2).get("orgName")).isEqualTo("ООО Ромашка");
+        assertThat(rows.get(2).get("unmarkedItems")).isEqualTo(1);
+        assertThat(rows.get(2).get("unmarkedGroupReceipts")).isEqualTo(0);
         assertThat(rows.get(2).get("unmarkedPercent")).isEqualTo(0.0);
         assertThat(rows.toString()).doesNotContain("token-rating-agent");
     }
@@ -162,11 +169,14 @@ class SummaryRatingApiTest extends IntegrationTestBase {
     @Test
     void byLegalEntityShowsNames() {
         List<Map<String, Object>> rows = get("/api/summary/legal-entities?from=" + FROM + "&to=" + TO);
-        // сначала худшие: у Ромашки 1 из 2 пачек без марки (50 %), у Малахова 3 из 8 пива (37,5 %)
-        assertThat(rows).extracting(r -> r.get("orgName")).containsExactly("ООО Ромашка", "ИП Малахов");
-        assertThat(rows.get(1).get("tradePoints")).isEqualTo(2);
-        assertThat(rows.get(1).get("unmarkedPercent")).isEqualTo(37.5);
-        assertThat(rows.get(0).get("unmarkedPercent")).isEqualTo(50.0);
+        // сначала худшие: у Малахова 3 из 8 чеков без марки (37,5 %), у Ромашки 0 из 1 (в чеке есть марка)
+        assertThat(rows).extracting(r -> r.get("orgName")).containsExactly("ИП Малахов", "ООО Ромашка");
+        assertThat(rows.get(0).get("tradePoints")).isEqualTo(2);
+        assertThat(rows.get(0).get("unmarkedPercent")).isEqualTo(37.5);
+        assertThat(rows.get(0).get("markedGroupReceipts")).isEqualTo(8);
+        assertThat(rows.get(0).get("unmarkedGroupReceipts")).isEqualTo(3);
+        assertThat(rows.get(1).get("unmarkedPercent")).isEqualTo(0.0);
+        assertThat(rows.get(1).get("unmarkedItems")).isEqualTo(1);
     }
 
     @Test
@@ -191,12 +201,20 @@ class SummaryRatingApiTest extends IntegrationTestBase {
             assertThat(sheet.getRow(1).getCell(1).getStringCellValue()).isEqualTo("Тольятти, Мира 2 — магазин");
             assertThat(sheet.getRow(1).getCell(5).getStringCellValue()).isEqualTo("ИП Малахов");
             assertThat(wb.getSheet("Как считается").getRow(1).getCell(0).getStringCellValue())
-                    .contains("Доля без марки");
+                    .contains("Доля без марки").contains("чеков с товаром маркируемых групп");
         }
         ResponseEntity<byte[]> csv = rest.getForEntity("/api/summary/export?view=legal-entities&format=csv&from="
                 + FROM + "&to=" + TO, byte[].class);
         String text = new String(csv.getBody(), StandardCharsets.UTF_8);
         assertThat(text).startsWith("\uFEFFМесто;Юрлицо;ТТ;Чеков").contains("ИП Малахов").contains("37,5");
+    }
+
+    @Test
+    void methodDescribesReceiptFormula() {
+        Map<String, Object> method = rest.exchange("/api/summary/method", HttpMethod.GET, null,
+                new ParameterizedTypeReference<Map<String, Object>>() {}).getBody();
+        assertThat(method.get("formula").toString()).contains("чеков с товаром маркируемых групп");
+        assertThat(method.get("formula").toString()).doesNotContain("позиций без марки в маркируемых группах / всех позиций");
     }
 
     @Test

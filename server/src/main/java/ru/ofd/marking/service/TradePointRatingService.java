@@ -107,9 +107,10 @@ public class TradePointRatingService {
         m.put("markedGroups", groups.stream().map(Enum::name).toList());
         m.put("markedGroupsRu", groups.stream().map(ProductGroup::getTitleRu).toList());
         m.put("includeReturns", settings.flag("tara_include_returns", false));
-        m.put("formula", "Доля без марки = позиций без марки в маркируемых группах / всех позиций этих групп × 100. "
-                + "Место 1 — худшая точка (самая высокая доля). При равенстве: больше позиций без марки, "
-                + "затем больше чеков с проблемной тарой. Точки без продаж маркируемых групп без места, в конце.");
+        m.put("formula", "Доля без марки = чеков с товаром маркируемых групп, в которых нет ни одной марки "
+                + "/ всех чеков с товаром этих групп × 100. Нет ни одной марки — в чеке нет позиций с кодом маркировки "
+                + "(has_marked_goods = false). Место 1 — худшая точка (самая высокая доля). При равенстве: больше чеков "
+                + "без марки, затем больше чеков с проблемной тарой. Точки без чеков с товаром маркируемых групп без места, в конце.");
         return m;
     }
 
@@ -141,7 +142,7 @@ public class TradePointRatingService {
         StringBuilder sb = new StringBuilder();
         if (!rows.isEmpty()) {
             sb.append(split ? "Рейтинг ТТ без супервайзера (худшие " : "Рейтинг ТТ (худшие ").append(rows.size())
-                    .append(", доля продаж без марки в маркируемых группах)\n");
+                    .append(", доля чеков без марки в чеках с маркируемыми группами)\n");
             for (Map<String, Object> r : rows) {
                 sb.append(ratingLine(r)).append('\n');
             }
@@ -171,8 +172,9 @@ public class TradePointRatingService {
                 .append(" — ").append(r.get("orgName"))
                 .append(": ").append(r.get("unmarkedPercent") == null ? "—"
                         : String.format(Locale.ROOT, "%.1f%%", ((Number) r.get("unmarkedPercent")).doubleValue()))
-                .append(" (без марки ").append(r.get("unmarkedItems")).append(" из ").append(r.get("markedGroupItems"))
-                .append(" поз., чеков ").append(r.get("receipts"));
+                .append(" (без марки ").append(r.get("unmarkedGroupReceipts")).append(" из ")
+                .append(r.get("markedGroupReceipts"))
+                .append(" чек., всего чеков ").append(r.get("receipts"));
         long tara = num(r.get("petOver")) + num(r.get("beerOver"));
         if (tara > 0) {
             sb.append(", тара не сходится в ").append(tara).append(" чек.");
@@ -229,11 +231,20 @@ public class TradePointRatingService {
                 tara.add(new TtRating.TaraFact(id(r[0]), str(r[1]), str(r[3]), num(r[4])));
             }
         }
+        List<TtRating.MarkableReceiptFact> markableReceipts = new ArrayList<>();
+        List<ProductGroup> groups = markedGroups();
+        if (!groups.isEmpty()) {
+            for (Object[] r : queries.markableReceipts(from, to, groups)) {
+                if (keep(r[1], r[2], innFilter, returns)) {
+                    markableReceipts.add(new TtRating.MarkableReceiptFact(id(r[0]), str(r[1]), num(r[3]), num(r[4])));
+                }
+            }
+        }
         List<TtRating.KktFact> kkts = new ArrayList<>();
         for (Object[] r : queries.kkts(from, to)) {
             kkts.add(new TtRating.KktFact(id(r[0]), str(r[1])));
         }
-        return new TtRating.Facts(receipts, items, tara, kkts);
+        return new TtRating.Facts(receipts, items, tara, kkts, markableReceipts);
     }
 
     private static boolean keep(Object inn, Object operation, String innFilter, boolean returns) {

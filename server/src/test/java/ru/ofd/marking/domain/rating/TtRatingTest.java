@@ -38,7 +38,12 @@ class TtRatingTest {
                 List.of(new TtRating.TaraFact(1L, "111", "pet_over", 3),
                         new TtRating.TaraFact(3L, "222", "beer_over", 2)),
                 List.of(new TtRating.KktFact(1L, "0001"), new TtRating.KktFact(1L, "0002"),
-                        new TtRating.KktFact(3L, "0003")));
+                        new TtRating.KktFact(3L, "0003")),
+                List.of(
+                        // те же доли, что у позиций: 5/20, 1/20, 4/10 — чтобы место не путали с детализацией по позициям
+                        new TtRating.MarkableReceiptFact(1L, "111", 20, 5),
+                        new TtRating.MarkableReceiptFact(2L, "111", 20, 1),
+                        new TtRating.MarkableReceiptFact(3L, "222", 10, 4)));
     }
 
     private static List<TtRating.Row> rows() {
@@ -68,6 +73,8 @@ class TtRatingTest {
         assertThat(tt1.get("markedReceipts")).isEqualTo(60L);
         assertThat(tt1.get("plainReceipts")).isEqualTo(40L);
         assertThat(tt1.get("markedReceiptsPercent")).isEqualTo(60.0);
+        assertThat(tt1.get("markedGroupReceipts")).isEqualTo(20L);
+        assertThat(tt1.get("unmarkedGroupReceipts")).isEqualTo(5L);
         assertThat(tt1.get("markedGroupItems")).isEqualTo(20L);
         assertThat(tt1.get("unmarkedItems")).isEqualTo(5L);
         assertThat(tt1.get("beerItems")).isEqualTo(20L);
@@ -98,10 +105,33 @@ class TtRatingTest {
 
     @Test
     void customMarkedGroupsChangeTheRating() {
-        List<TtRating.Row> beerOnly = TtRating.byTradePoint(facts(), POINTS, List.of(ProductGroup.BEER), i -> i);
+        // для пива: ТТ1 5/20, ТТ2 только пивные чеки 1/10 = 10 %, ТТ3 (молочка) вне рейтинга
+        TtRating.Facts beerFacts = new TtRating.Facts(
+                facts().receipts(), facts().items(), facts().tara(), facts().kkts(),
+                List.of(new TtRating.MarkableReceiptFact(1L, "111", 20, 5),
+                        new TtRating.MarkableReceiptFact(2L, "111", 10, 1)));
+        List<TtRating.Row> beerOnly = TtRating.byTradePoint(beerFacts, POINTS, List.of(ProductGroup.BEER), i -> i);
         assertThat(beerOnly).extracting(TtRating.Row::tradePointId).containsExactly(1L, 2L, 3L, 4L);
         assertThat(beerOnly.get(1).toMap().get("unmarkedPercent")).isEqualTo(10.0);
         assertThat(beerOnly.get(2).rank()).isNull();
+    }
+
+    @Test
+    void unmarkedPercentUsesReceiptsNotItems() {
+        // 8 позиций, 4 без марки (50 %), но только 1 чек из 4 полностью без марки (25 %)
+        TtRating.Facts mixed = new TtRating.Facts(
+                List.of(new TtRating.ReceiptFact(1L, "111", 4, 3, 40_000)),
+                List.of(new TtRating.ItemFact(1L, "111", ProductGroup.BEER, 8, 4)),
+                List.of(),
+                List.of(),
+                List.of(new TtRating.MarkableReceiptFact(1L, "111", 4, 1)));
+        Map<String, Object> row = TtRating.byTradePoint(mixed, POINTS, TtRating.DEFAULT_MARKED_GROUPS, i -> i)
+                .get(0).toMap();
+        assertThat(row.get("unmarkedItems")).isEqualTo(4L);
+        assertThat(row.get("markedGroupItems")).isEqualTo(8L);
+        assertThat(row.get("markedGroupReceipts")).isEqualTo(4L);
+        assertThat(row.get("unmarkedGroupReceipts")).isEqualTo(1L);
+        assertThat(row.get("unmarkedPercent")).isEqualTo(25.0);
     }
 
     @Test
@@ -114,6 +144,8 @@ class TtRatingTest {
         assertThat(malakhov.get("receipts")).isEqualTo(150L);
         assertThat(malakhov.get("markedGroupItems")).isEqualTo(40L);
         assertThat(malakhov.get("unmarkedItems")).isEqualTo(6L);
+        assertThat(malakhov.get("markedGroupReceipts")).isEqualTo(40L);
+        assertThat(malakhov.get("unmarkedGroupReceipts")).isEqualTo(6L);
         assertThat(malakhov.get("unmarkedPercent")).isEqualTo(15.0);
         assertThat(out.get(0).get("tradePoints")).isEqualTo(2L);
     }
