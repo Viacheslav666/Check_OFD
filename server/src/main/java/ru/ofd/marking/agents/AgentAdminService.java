@@ -73,12 +73,12 @@ public class AgentAdminService implements ApplicationRunner {
 
     @Transactional(readOnly = true)
     public List<AgentView> list() {
-        return repo.findAllByOrderByNameAsc().stream().map(this::view).toList();
+        return repo.findAllByOrderByNameAsc().stream().map(this::viewOf).toList();
     }
 
     @Transactional(readOnly = true)
     public AgentView get(Long id) {
-        return view(find(id));
+        return viewOf(find(id));
     }
 
     @Transactional
@@ -88,7 +88,7 @@ public class AgentAdminService implements ApplicationRunner {
         if (repo.findByName(a.getName()).isPresent()) {
             throw bad("Агент с именем «" + a.getName() + "» уже есть");
         }
-        return view(repo.save(a));
+        return viewOf(repo.save(a));
     }
 
     @Transactional
@@ -104,7 +104,7 @@ public class AgentAdminService implements ApplicationRunner {
             a.setAgentInstanceId(null);
         }
         a.setUpdatedAt(Instant.now());
-        return view(repo.save(a));
+        return viewOf(repo.save(a));
     }
 
     @Transactional
@@ -207,7 +207,7 @@ public class AgentAdminService implements ApplicationRunner {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private AgentView view(Agent a) {
+    public AgentView viewOf(Agent a) {
         AgentStatusDto st = null;
         if (a.getLastStatusJson() != null) {
             try {
