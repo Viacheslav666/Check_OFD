@@ -99,12 +99,12 @@ class SilentPointsApiTest extends IntegrationTestBase {
         List<Map<String, Object>> excluded = (List<Map<String, Object>>) body.get("excluded");
         List<String> silentNames = silent.stream().map(r -> String.valueOf(r.get("tradePoint"))).toList();
         List<String> excludedNames = excluded.stream().map(r -> String.valueOf(r.get("tradePoint"))).toList();
-        assertThat(silentNames).contains("Самара, Тихая 1");
-        assertThat(silentNames).doesNotContain("Самара, Живая 2", "Самара, Старая 3", "Самара, Закрытая 4",
-                "Самара, Скрытая 5", "Самара, Пустая 6");
-        assertThat(excludedNames).contains("Самара, Закрытая 4");
+        assertThat(silentNames).contains("Самара, Тихая 1 — магазин");
+        assertThat(silentNames).doesNotContain("Самара, Живая 2 — магазин", "Самара, Старая 3 — магазин",
+                "Самара, Закрытая 4 — магазин", "Самара, Скрытая 5 — магазин", "Самара, Пустая 6 — магазин");
+        assertThat(excludedNames).contains("Самара, Закрытая 4 — магазин");
         Map<String, Object> row = silent.stream()
-                .filter(r -> "Самара, Тихая 1".equals(r.get("tradePoint")))
+                .filter(r -> "Самара, Тихая 1 — магазин".equals(r.get("tradePoint")))
                 .findFirst().orElseThrow();
         assertThat(row.get("inn")).isEqualTo(INN);
         assertThat(String.valueOf(row.get("orgName"))).contains("Малахов");
