@@ -19,7 +19,8 @@ import ru.ofd.marking.contract.AgentOrgDto;
 
 /**
  * Сбор по расписанию ofd.scheduler.cron. Расписание перечитывается перед каждым запуском, поэтому новый интервал
- * из окна настроек (agent.yml) применяется без перезапуска службы.
+ * из окна настроек (agent.yml) и переход 15↔30 минут из-за HTTP 429 применяются без перезапуска службы.
+ * Тик только стартует сбор и сразу освобождает поток планировщика: зависший запуск не отменяет следующие тики.
  */
 @Component
 public class CollectScheduler implements SchedulingConfigurer {
@@ -28,11 +29,20 @@ public class CollectScheduler implements SchedulingConfigurer {
     private final CollectorService collector;
     private final OfdProperties props;
     private final OrgNameService orgNames;
+    private final AdaptiveCollectSchedule schedule;
 
-    public CollectScheduler(CollectorService collector, OfdProperties props, OrgNameService orgNames) {
+    public CollectScheduler(CollectorService collector, OfdProperties props, OrgNameService orgNames,
+                            AdaptiveCollectSchedule schedule) {
         this.collector = collector;
         this.props = props;
         this.orgNames = orgNames;
+        this.schedule = schedule;
+        schedule.setRetryAction(() -> {
+            if (props.getScheduler().isEnabled()) {
+                log.info("Повторный сбор после сбоя сети");
+                collector.startAsync();
+            }
+        });
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -45,27 +55,28 @@ public class CollectScheduler implements SchedulingConfigurer {
 
     @Override
     public void configureTasks(ScheduledTaskRegistrar registrar) {
-        registrar.addTriggerTask(this::scheduled, new DynamicCronTrigger(props));
+        registrar.addTriggerTask(this::scheduled, new DynamicCronTrigger(schedule));
     }
 
     public void scheduled() {
-        if (props.getScheduler().isEnabled()) {
-            collector.collect();
+        if (!props.getScheduler().isEnabled()) return;
+        if (!collector.startAsync()) {
+            log.info("Сбор ещё выполняется — этот тик расписания не запустил второй сбор");
         }
     }
 
-    /** Cron-триггер, который каждый раз берёт текущее выражение из настроек. */
+    /** Cron-триггер, который каждый раз берёт текущее выражение: обычное или замедленное из-за HTTP 429. */
     static final class DynamicCronTrigger implements Trigger {
-        private final OfdProperties props;
+        private final AdaptiveCollectSchedule schedule;
 
-        DynamicCronTrigger(OfdProperties props) {
-            this.props = props;
+        DynamicCronTrigger(AdaptiveCollectSchedule schedule) {
+            this.schedule = schedule;
         }
 
         @Override
         public Instant nextExecution(TriggerContext ctx) {
             Instant base = ctx.lastCompletion() != null ? ctx.lastCompletion() : Instant.now();
-            return next(props.getScheduler().getCron(), base);
+            return next(schedule.effectiveCron(), base);
         }
 
         static Instant next(String cron, Instant after) {

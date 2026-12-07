@@ -52,6 +52,7 @@ public class OfdKeyChecker {
     private final HttpClient http;
     private final ObjectMapper mapper;
     private final long pauseMs;
+    private final Duration readTimeout;
     private long lastCallAt;
 
     public OfdKeyChecker(String baseUrl) {
@@ -59,9 +60,17 @@ public class OfdKeyChecker {
     }
 
     public OfdKeyChecker(String baseUrl, long pauseMs) {
+        this(baseUrl, pauseMs, Duration.ofSeconds(20), Duration.ofSeconds(60));
+    }
+
+    public OfdKeyChecker(String baseUrl, long pauseMs, Duration connectTimeout, Duration readTimeout) {
         this.baseUrl = (baseUrl == null || baseUrl.isBlank() ? "https://ofd.ru" : baseUrl).replaceAll("/+$", "");
         this.pauseMs = pauseMs;
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20))
+        Duration connect = connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()
+                ? Duration.ofSeconds(20) : connectTimeout;
+        this.readTimeout = readTimeout == null || readTimeout.isZero() || readTimeout.isNegative()
+                ? Duration.ofSeconds(60) : readTimeout;
+        this.http = HttpClient.newBuilder().connectTimeout(connect)
                 .followRedirects(HttpClient.Redirect.NORMAL).build();
         this.mapper = new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     }
@@ -131,7 +140,11 @@ public class OfdKeyChecker {
                 Optional<String> n = rs.stream().map(OfdReceiptDto::getUser)
                         .filter(u -> u != null && !u.isBlank()).map(String::trim).findFirst();
                 if (n.isPresent()) return n;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return Optional.empty();
             } catch (Exception ignored) {
+                if (Thread.currentThread().isInterrupted()) return Optional.empty();
                 // название — не критично: без него покажем ИНН
             }
         }
@@ -140,7 +153,7 @@ public class OfdKeyChecker {
 
     private <T> List<T> get(String path, TypeReference<OfdEnvelope<List<T>>> type) throws Exception {
         pause();
-        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(60))
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(readTimeout)
                 .header("Accept", "application/json").GET().build();
         HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         int code = resp.statusCode();

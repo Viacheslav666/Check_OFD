@@ -49,9 +49,18 @@ class OfdSettingsReloaderTest {
                   inn: '635001808204, 6316000000'
                   org-names:
                     '6316000000': 'АО Тест'
+                  connect-timeout-seconds: 12
+                  read-timeout-seconds: 45
+                  retry-after-cap-seconds: 90
+                  rate-limit-backoff-seconds: '4,8,16'
+                  max-run-seconds: 120
+                  network-retry-seconds: 60
                   scheduler:
                     enabled: true
                     cron: '0 */5 * * * *'
+                    slow-cron: '0 */30 * * * *'
+                    consecutive-429-runs: 4
+                    clean-runs-to-restore: 5
                 """, 2);
         assertThat(reloader.checkNow()).isTrue();
         assertThat(holder.entries()).contains("10.0.0.5");
@@ -60,6 +69,15 @@ class OfdSettingsReloaderTest {
         assertThat(props.getScheduler().getCron()).isEqualTo("0 */5 * * * *");
         assertThat(props.getScheduler().isEnabled()).isTrue();
         assertThat(props.getOrgNames()).containsEntry("6316000000", "АО Тест");
+        assertThat(props.getConnectTimeoutSeconds()).isEqualTo(12);
+        assertThat(props.getReadTimeoutSeconds()).isEqualTo(45);
+        assertThat(props.getRetryAfterCapSeconds()).isEqualTo(90);
+        assertThat(props.getRateLimitBackoffSeconds()).isEqualTo("4,8,16");
+        assertThat(props.getMaxRunSeconds()).isEqualTo(120);
+        assertThat(props.getNetworkRetrySeconds()).isEqualTo(60);
+        assertThat(props.getScheduler().getSlowCron()).isEqualTo("0 */30 * * * *");
+        assertThat(props.getScheduler().getConsecutive429Runs()).isEqualTo(4);
+        assertThat(props.getScheduler().getCleanRunsToRestore()).isEqualTo(5);
 
         // Неверные значения не применяются, прежние остаются
         write(yml, """

@@ -28,9 +28,10 @@ class WireMockOfdClientTest {
         props.setBaseUrl(wm.getHttpBaseUrl());
         props.setApiKey("test-secret-key");
         props.setInn("7707083893");
-        props.setRateLimitMs(10);
+        props.setRateLimitMs(0);
         props.setMaxRetries(2);
-        props.setRetryBackoffMs(50);
+        props.setRetryBackoffMs(0);
+        props.setRateLimitBackoffSeconds("0,0,0");
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         client = new RateLimitedHttpOfdClient(props, mapper);
     }

@@ -34,7 +34,22 @@ public record AgentStatusDto(
         Long ofdLagMedianSeconds,
         Long ofdLagP95Seconds,
         String agentId,
-        List<AgentOrgDto> orgs) {
+        List<AgentOrgDto> orgs,
+        /** IDLE, RUNNING, SUCCESS, FAILED, ABORTED или RATE_LIMITED. */
+        String lastRunStatus,
+        /** Ближайший запуск сбора: cron или досрочный повтор после сети. */
+        Instant nextRunAt) {
+
+    /** Совместимость: старый набор полей (статус запуска и время следующего сбора неизвестны). */
+    public AgentStatusDto(String agentName, String instanceId, String version, String mode, boolean apiKeyConfigured,
+                          List<String> inns, int kktCount, long receiptsStored, long maxSeq, boolean collecting,
+                          Instant lastCollectStartedAt, Instant lastCollectFinishedAt, Instant lastCollectSuccessAt,
+                          String lastCollectError, long lastCollectInserted, Instant collectedUpTo, Instant serverTime,
+                          Long ofdLagMedianSeconds, Long ofdLagP95Seconds, String agentId, List<AgentOrgDto> orgs) {
+        this(agentName, instanceId, version, mode, apiKeyConfigured, inns, kktCount, receiptsStored, maxSeq, collecting,
+                lastCollectStartedAt, lastCollectFinishedAt, lastCollectSuccessAt, lastCollectError, lastCollectInserted,
+                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, agentId, orgs, null, null);
+    }
 
     /** Совместимость: старый набор полей (agentId и названия юрлиц неизвестны). */
     public AgentStatusDto(String agentName, String instanceId, String version, String mode, boolean apiKeyConfigured,
@@ -44,7 +59,7 @@ public record AgentStatusDto(
                           Long ofdLagMedianSeconds, Long ofdLagP95Seconds) {
         this(agentName, instanceId, version, mode, apiKeyConfigured, inns, kktCount, receiptsStored, maxSeq, collecting,
                 lastCollectStartedAt, lastCollectFinishedAt, lastCollectSuccessAt, lastCollectError, lastCollectInserted,
-                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, null, null);
+                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, null, null, null, null);
     }
 
     /** Юрлица с названиями; у старых агентов — только ИНН. */

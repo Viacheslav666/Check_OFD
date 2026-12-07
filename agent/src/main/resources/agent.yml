@@ -49,10 +49,25 @@ ofd:
   truncation-warn-threshold: ${OFD_TRUNCATION_WARN:5000}
   max-retries: 5
   retry-backoff-ms: 2000
+  # Таймауты HTTP к ОФД. Зависший вызов не держит сбор дольше этих значений.
+  connect-timeout-seconds: ${OFD_CONNECT_TIMEOUT_SECONDS:15}
+  read-timeout-seconds: ${OFD_READ_TIMEOUT_SECONDS:60}
+  # HTTP 429: ждать Retry-After, но не дольше потолка. Без заголовка — паузы 5, 15 и 60 с, затем запрос оставляется.
+  retry-after-cap-seconds: ${OFD_RETRY_AFTER_CAP_SECONDS:120}
+  rate-limit-backoff-seconds: "${OFD_RATE_LIMIT_BACKOFF_SECONDS:5,15,60}"
+  # Сторож одного запуска (секунды). По истечении сбор прерывается и следующий тик стартует как обычно.
+  max-run-seconds: ${OFD_MAX_RUN_SECONDS:600}
+  # После сетевой ошибки повторить раньше cron (секунды). 0 — только обычное расписание.
+  network-retry-seconds: ${OFD_NETWORK_RETRY_SECONDS:90}
   sync-on-startup: ${AGENT_COLLECT_ON_STARTUP:true}
   scheduler:
     enabled: ${AGENT_COLLECT_ENABLED:true}
     cron: "${AGENT_COLLECT_CRON:0 */15 * * * *}"
+    # Если запуск сдался на 429 или столько запусков подряд получили 429 — собирать реже.
+    slow-cron: "${AGENT_COLLECT_SLOW_CRON:0 */30 * * * *}"
+    consecutive-429-runs: ${AGENT_429_RUNS_TO_SLOW:2}
+    # Столько запусков без 429 возвращают обычный интервал.
+    clean-runs-to-restore: ${AGENT_CLEAN_RUNS_TO_RESTORE:3}
 
 logging:
   file:

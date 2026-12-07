@@ -82,15 +82,21 @@ public class OrgNameService {
             Instant now = Instant.now();
             OfdKeyChecker checker = null;
             for (Map.Entry<String, List<OfdKktDto>> e : kktsByInn.entrySet()) {
+                if (Thread.currentThread().isInterrupted()) break;
                 String inn = e.getKey();
                 if (hasName(inn) || e.getValue().isEmpty()) continue;
                 Instant last = lastLookup.get(inn);
                 if (last != null && Duration.between(last, now).compareTo(LOOKUP_COOLDOWN) < 0) continue;
                 lastLookup.put(inn, now);
-                if (checker == null) checker = new OfdKeyChecker(props.getBaseUrl(), Math.max(props.getRateLimitMs(), 1));
+                if (checker == null) {
+                    checker = new OfdKeyChecker(props.getBaseUrl(), Math.max(props.getRateLimitMs(), 1),
+                            Duration.ofSeconds(Math.max(1, props.getConnectTimeoutSeconds())),
+                            Duration.ofSeconds(Math.max(1, props.getReadTimeoutSeconds())));
+                }
                 checker.findName(props.getApiKey(), inn, e.getValue()).ifPresent(n -> remember(inn, n, "ofd-lookup"));
             }
         } catch (Exception ex) {
+            if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
             log.warn("Не удалось узнать названия юрлиц в ОФД: {}", ex.getMessage());
         } finally {
             lookupRunning.set(false);
