@@ -38,7 +38,12 @@ public record AgentStatusDto(
         /** IDLE, RUNNING, SUCCESS, FAILED, ABORTED или RATE_LIMITED. */
         String lastRunStatus,
         /** Ближайший запуск сбора: cron или досрочный повтор после сети. */
-        Instant nextRunAt) {
+        Instant nextRunAt,
+        /**
+         * {@link OfdTime#TIME_MODEL} у агента, который отдаёт время чека со смещением.
+         * У release/pilot-2.3 (2.2.0) поля нет: в чеке наивные строки ОФД.
+         */
+        String timeModel) {
 
     /** Совместимость: старый набор полей (статус запуска и время следующего сбора неизвестны). */
     public AgentStatusDto(String agentName, String instanceId, String version, String mode, boolean apiKeyConfigured,
@@ -48,7 +53,7 @@ public record AgentStatusDto(
                           Long ofdLagMedianSeconds, Long ofdLagP95Seconds, String agentId, List<AgentOrgDto> orgs) {
         this(agentName, instanceId, version, mode, apiKeyConfigured, inns, kktCount, receiptsStored, maxSeq, collecting,
                 lastCollectStartedAt, lastCollectFinishedAt, lastCollectSuccessAt, lastCollectError, lastCollectInserted,
-                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, agentId, orgs, null, null);
+                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, agentId, orgs, null, null, null);
     }
 
     /** Совместимость: старый набор полей (agentId и названия юрлиц неизвестны). */
@@ -59,7 +64,7 @@ public record AgentStatusDto(
                           Long ofdLagMedianSeconds, Long ofdLagP95Seconds) {
         this(agentName, instanceId, version, mode, apiKeyConfigured, inns, kktCount, receiptsStored, maxSeq, collecting,
                 lastCollectStartedAt, lastCollectFinishedAt, lastCollectSuccessAt, lastCollectError, lastCollectInserted,
-                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, null, null, null, null);
+                collectedUpTo, serverTime, ofdLagMedianSeconds, ofdLagP95Seconds, null, null, null, null, null);
     }
 
     /** Юрлица с названиями; у старых агентов — только ИНН. */

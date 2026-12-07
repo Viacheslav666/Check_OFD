@@ -2,9 +2,7 @@ package ru.ofd.agent.collect;
 
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +27,7 @@ import ru.ofd.agent.orgs.OrgNameService;
 import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentStatusDto;
 import ru.ofd.marking.contract.OfdLag;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 
@@ -46,7 +45,7 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 public class CollectorService {
 
     private static final Logger log = LoggerFactory.getLogger(CollectorService.class);
-    public static final String VERSION = "2.2.0";
+    public static final String VERSION = OfdTime.ZONED_AGENT_VERSION;
     public static final String STATUS_IDLE = "IDLE";
     public static final String STATUS_RUNNING = "RUNNING";
     public static final String STATUS_SUCCESS = "SUCCESS";
@@ -353,7 +352,8 @@ public class CollectorService {
                     String rawId = r.getDocRawId() != null && !r.getDocRawId().isBlank() ? r.getDocRawId() : r.getId();
                     if (rawId == null || rawId.isBlank()) continue;
                     if (r.getKktRegNumber() == null) r.setKktRegNumber(rnm);
-                    if (store.insertReceiptIfAbsent(inn, rnm, rawId, parseDocDate(r.getDocDateTime()), r)) {
+                    OfdTime.normalize(r, ofdProps.kktZone(inn), ofdProps.cdateZone(inn));
+                    if (store.insertReceiptIfAbsent(inn, rnm, rawId, parseDocDate(r.getDocDateTime(), ofdProps.kktZone(inn)), r)) {
                         inserted++;
                     }
                 }
@@ -374,18 +374,13 @@ public class CollectorService {
         return inserted;
     }
 
-    /** Дата документа ОФД — локальное время кассы без зоны; для хранения считаем по МСК. */
-    static Instant parseDocDate(String v) {
-        if (v == null || v.isBlank()) return null;
-        try {
-            return Instant.parse(v.endsWith("Z") ? v : v + "Z");
-        } catch (DateTimeParseException ignored) {
-        }
-        try {
-            return LocalDateTime.parse(v).atZone(ZoneId.of("Europe/Moscow")).toInstant();
-        } catch (DateTimeParseException e) {
-            return null;
-        }
+    /** Наивный DocDateTime — местное время кассы. Явное смещение или Z не сдвигается второй раз. */
+    public static Instant parseDocDate(String v) {
+        return parseDocDate(v, OfdTime.KKT_ZONE);
+    }
+
+    public static Instant parseDocDate(String v, ZoneId kktZone) {
+        return OfdTime.parse(v, kktZone);
     }
 
     public AgentStatusDto status() {
@@ -413,7 +408,8 @@ public class CollectorService {
                 agentId(),
                 orgNames.orgs(),
                 busy ? STATUS_RUNNING : lastRunStatus.get(),
-                schedule.nextRunAt(Instant.now()));
+                schedule.nextRunAt(Instant.now()),
+                OfdTime.TIME_MODEL);
     }
 
     /** Постоянный ID: agent.id из agent.yml, а если его нет — ID локальной БД. */

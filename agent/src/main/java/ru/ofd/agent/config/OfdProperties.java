@@ -1,6 +1,10 @@
 package ru.ofd.agent.config;
 
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import ru.ofd.marking.contract.OfdTime;
 
 @ConfigurationProperties(prefix = "ofd")
 public class OfdProperties {
@@ -45,10 +49,44 @@ public class OfdProperties {
     private Scheduler scheduler = new Scheduler();
     /** Ручные названия юрлиц (ИНН → название) — важнее названий из ОФД. Обычно пусто. */
     private volatile java.util.Map<String, String> orgNames = new java.util.LinkedHashMap<>();
+    /** Местное время кассы для наивного DocDateTime и для dateFrom/dateTo. */
+    private String kktZone = "Europe/Samara";
+    /** Пояс наивного CDateUtc. В данных ОФД это московское время, не UTC. */
+    private String cdateZone = "Europe/Moscow";
+    /** Необязательное переопределение пояса кассы по ИНН. */
+    private Map<String, String> kktZoneByInn = new LinkedHashMap<>();
+    /** Необязательное переопределение пояса CDateUtc по ИНН. */
+    private Map<String, String> cdateZoneByInn = new LinkedHashMap<>();
 
     public java.util.Map<String, String> getOrgNames() { return orgNames; }
     public void setOrgNames(java.util.Map<String, String> orgNames) {
         this.orgNames = orgNames == null ? new java.util.LinkedHashMap<>() : orgNames;
+    }
+
+    public ZoneId kktZone(String inn) {
+        return OfdTime.zone(lookup(kktZoneByInn, inn), kktZone, OfdTime.KKT_ZONE);
+    }
+
+    public ZoneId cdateZone(String inn) {
+        return OfdTime.zone(lookup(cdateZoneByInn, inn), cdateZone, OfdTime.CDATE_ZONE);
+    }
+
+    private static String lookup(Map<String, String> byInn, String inn) {
+        if (byInn == null || inn == null) return null;
+        return byInn.get(inn.trim());
+    }
+
+    public String getKktZone() { return kktZone; }
+    public void setKktZone(String kktZone) { this.kktZone = kktZone; }
+    public String getCdateZone() { return cdateZone; }
+    public void setCdateZone(String cdateZone) { this.cdateZone = cdateZone; }
+    public Map<String, String> getKktZoneByInn() { return kktZoneByInn; }
+    public void setKktZoneByInn(Map<String, String> kktZoneByInn) {
+        this.kktZoneByInn = kktZoneByInn == null ? new LinkedHashMap<>() : kktZoneByInn;
+    }
+    public Map<String, String> getCdateZoneByInn() { return cdateZoneByInn; }
+    public void setCdateZoneByInn(Map<String, String> cdateZoneByInn) {
+        this.cdateZoneByInn = cdateZoneByInn == null ? new LinkedHashMap<>() : cdateZoneByInn;
     }
 
     public static class Scheduler {

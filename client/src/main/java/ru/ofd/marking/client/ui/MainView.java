@@ -3,8 +3,13 @@ package ru.ofd.marking.client.ui;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.File;
 import java.nio.file.Files;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -471,6 +476,11 @@ public class MainView extends BorderPane {
         return p;
     }
 
+    private static final DateTimeFormatter WALL =
+            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneId.of("Europe/Samara"));
+    private static final Set<String> TIME_KEYS = Set.of(
+            "docDateTime", "cDateUtc", "lastReceiptAt", "lastArrivalAt");
+
     static void setupColumns(TableView<Map<String, Object>> table, String... specs) {
         table.getColumns().clear();
         for (String spec : specs) {
@@ -480,6 +490,13 @@ public class MainView extends BorderPane {
                 Object v = cd.getValue().get(p[0]);
                 if (v instanceof Number n && p[0].toLowerCase().contains("percent")) {
                     return new SimpleStringProperty(String.format("%.1f", n.doubleValue()));
+                }
+                if (TIME_KEYS.contains(p[0]) && v != null) {
+                    try {
+                        return new SimpleStringProperty(WALL.format(Instant.parse(v.toString())));
+                    } catch (DateTimeParseException ignored) {
+                        // не момент — показываем как есть
+                    }
                 }
                 return new SimpleStringProperty(v == null ? "" : String.valueOf(v));
             });

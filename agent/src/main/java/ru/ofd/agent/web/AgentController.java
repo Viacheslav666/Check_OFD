@@ -11,6 +11,7 @@ import ru.ofd.agent.collect.AdaptiveCollectSchedule;
 import ru.ofd.agent.collect.CollectorService;
 import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentApi;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.AgentStatusDto;
@@ -38,6 +39,7 @@ public class AgentController {
         m.put("status", "UP");
         m.put("api", AgentApi.VERSION);
         m.put("version", CollectorService.VERSION);
+        m.put("timeModel", OfdTime.TIME_MODEL);
         m.put("collecting", st.collecting());
         m.put("lastRunStatus", st.lastRunStatus());
         m.put("lastRunError", st.lastCollectError());

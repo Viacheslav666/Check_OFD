@@ -29,8 +29,11 @@ class SecretCipherTest {
 
     @Test
     void lagUsesSamaraForNaiveDocumentTime() {
-        Long lag = OfdLag.seconds("2026-11-24T12:42:30", "2026-11-24T16:42:00");
+        // 16:42 Самара и 15:42:30 Москва — один и тот же момент плюс 30 с.
+        Long lag = OfdLag.seconds("2026-11-24T15:42:30", "2026-11-24T16:42:00");
         assertThat(lag).isEqualTo(30L);
+        assertThat(OfdLag.seconds("2026-12-07T11:30:00", "2026-12-07T12:29:00")).isEqualTo(60L);
+        assertThat(OfdLag.seconds("2026-12-07T12:28:00", "2026-12-07T12:29:00")).isEqualTo(3540L);
         assertThat(OfdLag.median(java.util.List.of(10L, 30L, 40L, 100L))).isEqualTo(35L);
         assertThat(OfdLag.p95(java.util.List.of(1L, 2L, 3L, 4L, 100L))).isEqualTo(100L);
     }

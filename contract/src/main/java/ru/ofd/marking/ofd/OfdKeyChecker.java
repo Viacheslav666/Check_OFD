@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.ofd.dto.OfdEnvelope;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
@@ -131,7 +132,7 @@ public class OfdKeyChecker {
                 .limit(2).toList();
         for (OfdKktDto k : sorted) {
             LocalDateTime last = parse(k.getLastDocOnKktDateTime());
-            LocalDateTime to = last != null ? last.plusDays(1) : LocalDateTime.now().plusDays(1);
+            LocalDateTime to = last != null ? last.plusDays(1) : LocalDateTime.now(OfdTime.KKT_ZONE).plusDays(1);
             LocalDateTime from = to.minusDays(last != null ? 3 : 30);
             try {
                 List<OfdReceiptDto> rs = get("/api/integration/v2/inn/" + enc(inn) + "/kkt/" + enc(k.getKktRegId())

@@ -63,6 +63,8 @@ class TaraHourlyApiTest extends IntegrationTestBase {
         receipt(kkt, "raw-h-3", 3L, "2026-11-30T11:05:00Z", "пэт бут", 1800L, 1d);
         // 00:30 Самара 30.11 = 21:30 UTC 29.11 — должен войти в сутки 30.11, не 29.11.
         receipt(kkt, "raw-h-0", 4L, "2026-11-29T20:30:00Z", "пэт бут", 2400L, 1d);
+        // Наивный вечер 06.12 20:15 — местное время кассы, не UTC и не час 0 следующих суток.
+        receipt(kkt, "raw-h-eve", 5L, "2026-12-06T20:15:00", "пэт бут", 2400L, 1d);
     }
 
     private void receipt(Kkt kkt, String raw, long doc, String when, String name, long price, double qty) {
@@ -110,6 +112,18 @@ class TaraHourlyApiTest extends IntegrationTestBase {
                 "/api/tara/hourly?date=2026-11-29&inn=" + YakovlevCatalog.INN, String.class));
         assertThat(prev.get("hours").get(20).get("receipts").asLong()).isZero();
         assertThat(prev.get("totals").get("receipts").asLong()).isZero();
+    }
+
+    @Test
+    void naiveEveningStaysOnTheSamaraDay() throws Exception {
+        JsonNode day = mapper.readTree(rest.getForObject(
+                "/api/tara/hourly?date=2026-12-06&inn=" + YakovlevCatalog.INN, String.class));
+        assertThat(day.get("hours").get(20).get("receipts").asLong()).isEqualTo(1);
+        assertThat(day.get("hours").get(0).get("receipts").asLong()).isZero();
+        JsonNode next = mapper.readTree(rest.getForObject(
+                "/api/tara/hourly?date=2026-12-07&inn=" + YakovlevCatalog.INN, String.class));
+        assertThat(next.get("hours").get(0).get("receipts").asLong()).isZero();
+        assertThat(next.get("totals").get("receipts").asLong()).isZero();
     }
 
     @Test

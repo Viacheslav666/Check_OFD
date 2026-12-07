@@ -11,8 +11,13 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record AgentReceiptDto(long seq, String inn, String kktRegNumber, Instant collectedAt, OfdReceiptDto receipt,
-                               Long ofdLagSeconds) {
+                               Long ofdLagSeconds, String agentVersion, String timeModel) {
+    public AgentReceiptDto(long seq, String inn, String kktRegNumber, Instant collectedAt, OfdReceiptDto receipt,
+                           Long ofdLagSeconds) {
+        this(seq, inn, kktRegNumber, collectedAt, receipt, ofdLagSeconds, null, null);
+    }
+
     public AgentReceiptDto(long seq, String inn, String kktRegNumber, Instant collectedAt, OfdReceiptDto receipt) {
-        this(seq, inn, kktRegNumber, collectedAt, receipt, null);
+        this(seq, inn, kktRegNumber, collectedAt, receipt, null, null, null);
     }
 }

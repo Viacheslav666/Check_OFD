@@ -94,7 +94,7 @@ class TaraReceiptsExportApiTest extends IntegrationTestBase {
         assertThat(csv.getStatusCode().value()).isEqualTo(200);
         assertThat(csv.getHeaders().getFirst("X-Export-Total")).isEqualTo("3");
         assertThat(csv.getHeaders().getFirst("X-Export-Truncated")).isEqualTo("false");
-        assertThat(csv.getHeaders().getContentDisposition().getFilename()).contains("ofd-mismatches-2026-11-30_2026-11-30.csv");
+        assertThat(csv.getHeaders().getContentDisposition().getFilename()).contains("ofd-mismatches-2026-11-30_2026-12-01.csv");
         String text = new String(csv.getBody(), StandardCharsets.UTF_8);
         assertThat(text).startsWith("\uFEFF");
         assertThat(text).contains("Выгружены все 3 чеков по текущим фильтрам");
@@ -109,6 +109,7 @@ class TaraReceiptsExportApiTest extends IntegrationTestBase {
             assertThat(text).contains("Яковлев");
         }
         assertThat(text).contains("ПЭТ больше пива");
+        assertThat(text).contains("30.11.2026 12:10");
     }
 
     @Test

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
@@ -53,9 +54,6 @@ class CollectionResilienceTest {
     @BeforeEach
     void setUp() {
         db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();
-        store = new AgentStore(new JdbcTemplate(db), new com.fasterxml.jackson.databind.ObjectMapper()
-                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule()));
-        ReflectionTestUtils.invokeMethod(store, "init");
         props = new OfdProperties();
         props.setMode(OfdProperties.Mode.mock);
         props.setInn(INN);
@@ -70,6 +68,10 @@ class CollectionResilienceTest {
         props.getScheduler().setSlowCron("0 */30 * * * *");
         props.getScheduler().setConsecutive429Runs(2);
         props.getScheduler().setCleanRunsToRestore(3);
+        store = new AgentStore(new JdbcTemplate(db), new com.fasterxml.jackson.databind.ObjectMapper()
+                .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule()),
+                props, new DataSourceTransactionManager(db));
+        ReflectionTestUtils.invokeMethod(store, "init");
         ofd = mock(OfdApiClient.class);
         schedule = new AdaptiveCollectSchedule(props);
         events = new RateLimitEvents();

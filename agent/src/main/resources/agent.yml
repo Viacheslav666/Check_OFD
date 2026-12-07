@@ -42,6 +42,11 @@ ofd:
   api-key: ${OFD_API_KEY:}
   # ИНН организаций через запятую
   inn: ${OFD_INN:635001808204}
+  # DocDateTime — местное время кассы. CDateUtc в ответе ОФД — московское, не UTC.
+  # dateFrom/dateTo уходят в ОФД той же стеной, что kkt-zone (ОФД читает их как местные часы).
+  kkt-zone: ${OFD_KKT_ZONE:Europe/Samara}
+  cdate-zone: ${OFD_CDATE_ZONE:Europe/Moscow}
+  # Необязательно, ИНН → пояс: kkt-zone-by-inn: { "631227730400": Europe/Samara }
   rate-limit-ms: 2000
   max-window-days: 30
   max-depth-days: 90

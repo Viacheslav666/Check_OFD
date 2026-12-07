@@ -3,8 +3,9 @@ package ru.ofd.marking.export;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import ru.ofd.marking.contract.OfdTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,8 +59,12 @@ public final class TaraReceiptsExport {
     }
 
     public static Map<String, Object> displayRow(Map<String, Object> raw) {
+        return displayRow(raw, OfdTime.KKT_ZONE);
+    }
+
+    public static Map<String, Object> displayRow(Map<String, Object> raw, ZoneId zone) {
         java.util.LinkedHashMap<String, Object> m = new java.util.LinkedHashMap<>(raw);
-        m.put("docDateTime", wall(raw.get("docDateTime")));
+        m.put("docDateTime", wall(raw.get("docDateTime"), zone));
         m.put("orgLabel", orgLabel(raw.get("orgName"), raw.get("inn")));
         m.put("classTitle", classTitle(raw));
         m.put("markedTitle", Boolean.TRUE.equals(raw.get("hasMarkedGoods")) ? "есть" : "нет");
@@ -67,6 +72,10 @@ public final class TaraReceiptsExport {
     }
 
     public static byte[] xlsx(List<Map<String, Object>> rows, String periodLabel, String note) {
+        return xlsx(rows, periodLabel, note, OfdTime.KKT_ZONE);
+    }
+
+    public static byte[] xlsx(List<Map<String, Object>> rows, String periodLabel, String note, ZoneId zone) {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("Расхождения");
             Row h = sheet.createRow(0);
@@ -75,7 +84,7 @@ public final class TaraReceiptsExport {
             }
             int r = 1;
             for (Map<String, Object> s : rows) {
-                Map<String, Object> d = displayRow(s);
+                Map<String, Object> d = displayRow(s, zone);
                 Row row = sheet.createRow(r++);
                 for (int i = 0; i < COLUMNS.size(); i++) {
                     Object v = d.get(COLUMNS.get(i)[0]);
@@ -99,6 +108,10 @@ public final class TaraReceiptsExport {
     }
 
     public static byte[] csv(List<Map<String, Object>> rows, String note) {
+        return csv(rows, note, OfdTime.KKT_ZONE);
+    }
+
+    public static byte[] csv(List<Map<String, Object>> rows, String note, ZoneId zone) {
         StringBuilder sb = new StringBuilder("\uFEFF");
         if (note != null && !note.isBlank()) {
             sb.append(cell(note)).append("\r\n");
@@ -108,7 +121,7 @@ public final class TaraReceiptsExport {
         }
         sb.append("\r\n");
         for (Map<String, Object> s : rows) {
-            Map<String, Object> d = displayRow(s);
+            Map<String, Object> d = displayRow(s, zone);
             for (int i = 0; i < COLUMNS.size(); i++) {
                 Object v = d.get(COLUMNS.get(i)[0]);
                 String text = v == null ? "" : String.valueOf(v);
@@ -122,16 +135,17 @@ public final class TaraReceiptsExport {
         return sb.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    static String wall(Object value) {
+    static String wall(Object value, ZoneId zone) {
         if (value == null) {
             return "";
         }
+        ZoneId z = zone == null ? OfdTime.KKT_ZONE : zone;
         if (value instanceof Instant instant) {
-            return WALL.format(instant.atOffset(ZoneOffset.UTC));
+            return WALL.format(instant.atZone(z));
         }
         String raw = value.toString();
         try {
-            return WALL.format(Instant.parse(raw).atOffset(ZoneOffset.UTC));
+            return WALL.format(Instant.parse(raw).atZone(z));
         } catch (RuntimeException exception) {
             return raw;
         }

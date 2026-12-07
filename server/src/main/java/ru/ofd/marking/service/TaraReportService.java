@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -134,9 +133,8 @@ public class TaraReportService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> hourly(LocalDate date, String inn) {
-        // doc_date_time — timestamptz реального момента; сутки и часы сводки — Europe/Samara
-        // (настройки matrix_zone), а не поля UTC. Иначе утренние чеки (00:00–03:59 Самара)
-        // попадают в предыдущие сутки UTC, а дневные сдвигаются на −4 часа.
+        // doc_date_time — истинный момент. Сутки и номер часа — Europe/Samara (matrix_zone),
+        // не календарь UTC: 00:00–03:59 Самары иначе попадали бы в предыдущие сутки.
         ZoneId zone = zone();
         ZonedDateTime start = date.atStartOfDay(zone);
         Instant from = start.toInstant();

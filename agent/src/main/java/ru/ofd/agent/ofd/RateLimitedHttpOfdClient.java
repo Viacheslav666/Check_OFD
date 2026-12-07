@@ -13,8 +13,8 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
+import ru.ofd.marking.contract.OfdTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -34,8 +34,6 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 public class RateLimitedHttpOfdClient implements OfdApiClient {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitedHttpOfdClient.class);
-    private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
-            .withZone(ZoneOffset.UTC);
 
     private final OfdProperties props;
     private final ObjectMapper mapper;
@@ -79,10 +77,11 @@ public class RateLimitedHttpOfdClient implements OfdApiClient {
     public List<OfdReceiptDto> receiptsInfo(String inn, String rnm, Instant from, Instant to) {
         validateInn(inn);
         throttle();
+        ZoneId zone = props.kktZone(inn);
         String url = props.getBaseUrl() + "/api/integration/v2/inn/" + enc(inn)
                 + "/kkt/" + enc(rnm) + "/receipts-info"
-                + "?dateFrom=" + enc(ISO.format(from))
-                + "&dateTo=" + enc(ISO.format(to))
+                + "?dateFrom=" + enc(OfdTime.formatQuery(from, zone))
+                + "&dateTo=" + enc(OfdTime.formatQuery(to, zone))
                 + "&AuthToken=" + enc(props.getApiKey());
         List<OfdReceiptDto> data = get(url, new TypeReference<OfdEnvelope<List<OfdReceiptDto>>>() {});
         int threshold = props.getTruncationWarnThreshold();

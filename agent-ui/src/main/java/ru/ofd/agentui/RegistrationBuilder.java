@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import ru.ofd.marking.contract.AgentApi;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.contract.AgentOrgDto;
 import ru.ofd.marking.contract.AgentRegistrationDto;
 
@@ -29,7 +30,7 @@ public final class RegistrationBuilder {
     private RegistrationBuilder() {
     }
 
-    public static final String UI_VERSION = "2.2.0";
+    public static final String UI_VERSION = OfdTime.ZONED_AGENT_VERSION;
 
     /**
      * @param names ИНН → название (из локального API агента или из проверки ключа); может быть пустым
