@@ -3,14 +3,13 @@ package ru.ofd.marking.ofd.mapping;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import ru.ofd.marking.config.OfdTimeProperties;
 import ru.ofd.marking.contract.OfdLag;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.domain.MarkingDetector;
 import ru.ofd.marking.domain.ProductGroup;
 import ru.ofd.marking.domain.entity.Receipt;
@@ -26,16 +25,31 @@ import ru.ofd.marking.service.NomenclatureClassifier;
 @Component
 public class OfdMapper {
 
-    private static final DateTimeFormatter FLEX = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private final ObjectMapper objectMapper;
     private final NomenclatureClassifier classifier;
+    private final OfdTimeProperties times;
 
-    public OfdMapper(ObjectMapper objectMapper, NomenclatureClassifier classifier) {
+    @Autowired
+    public OfdMapper(ObjectMapper objectMapper, NomenclatureClassifier classifier, OfdTimeProperties times) {
         this.objectMapper = objectMapper;
         this.classifier = classifier;
+        this.times = times == null ? new OfdTimeProperties() : times;
+    }
+
+    /** Тесты: пояса по умолчанию Europe/Samara и Europe/Moscow. */
+    public OfdMapper(ObjectMapper objectMapper, NomenclatureClassifier classifier) {
+        this(objectMapper, classifier, new OfdTimeProperties());
     }
 
     public Receipt toReceipt(OfdReceiptDto dto, TradePoint tradePoint) {
+        return toReceipt(dto, tradePoint, null, null);
+    }
+
+    /**
+     * @param agentVersion версия агента из статуса или страницы чеков; {@code null} — источник неизвестен
+     * @param timeModel    {@link OfdTime#TIME_MODEL} у нового агента, иначе {@code null}
+     */
+    public Receipt toReceipt(OfdReceiptDto dto, TradePoint tradePoint, String agentVersion, String timeModel) {
         Receipt r = new Receipt();
         String rawId = firstNonBlank(dto.getDocRawId(), dto.getId());
         r.setOfdRawId(rawId);
@@ -50,9 +64,13 @@ public class OfdMapper {
         r.setDocNumber(dto.getDocNumber());
         r.setDocShiftNumber(dto.getDocShiftNumber());
         r.setReceiptNumber(dto.getReceiptNumber());
-        r.setDocDateTime(parseInstant(dto.getDocDateTime()));
-        r.setCDateUtc(parseInstant(dto.getCDateUtc()));
-        r.setOfdLagSeconds(OfdLag.seconds(dto.getCDateUtc(), dto.getDocDateTime()));
+        String inn = trimInn(dto.getUserInn());
+        ZoneId kktZone = times.kktZone(inn);
+        ZoneId cdateZone = times.cdateZone(inn);
+        r.setDocDateTime(orEpoch(OfdTime.parseReported(dto.getDocDateTime(), kktZone, agentVersion, timeModel)));
+        r.setCDateUtc(orEpoch(OfdTime.parseReported(dto.getCDateUtc(), cdateZone, agentVersion, timeModel)));
+        r.setOfdLagSeconds(OfdLag.seconds(dto.getCDateUtc(), dto.getDocDateTime(), cdateZone, kktZone,
+                agentVersion, timeModel));
         r.setTotalSumKopecks(dto.getTotalSumm() == null ? 0L : dto.getTotalSumm());
         r.setFiscalSign(dto.getDecimalFiscalSign());
 
@@ -99,20 +117,8 @@ public class OfdMapper {
         }
     }
 
-    public static Instant parseInstant(String value) {
-        if (value == null || value.isBlank()) {
-            return Instant.EPOCH;
-        }
-        try {
-            return Instant.parse(value.endsWith("Z") ? value : value + "Z");
-        } catch (DateTimeParseException ignored) {
-        }
-        try {
-            LocalDateTime ldt = LocalDateTime.parse(value, FLEX);
-            return ldt.atZone(ZoneId.of("Europe/Moscow")).toInstant();
-        } catch (DateTimeParseException e) {
-            return Instant.EPOCH;
-        }
+    private static Instant orEpoch(Instant instant) {
+        return instant == null ? Instant.EPOCH : instant;
     }
 
     private static String firstNonBlank(String a, String b) {

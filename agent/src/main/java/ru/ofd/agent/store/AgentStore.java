@@ -7,15 +7,22 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import ru.ofd.agent.config.OfdProperties;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.OfdLag;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 
@@ -25,6 +32,8 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
  */
 @Repository
 public class AgentStore {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentStore.class);
 
     private static final String[] DDL = {
         "CREATE TABLE IF NOT EXISTS agent_meta (meta_key VARCHAR(64) PRIMARY KEY, meta_value VARCHAR(1000))",
@@ -48,11 +57,15 @@ public class AgentStore {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final OfdProperties ofdProps;
+    private final TransactionTemplate tx;
     private String instanceId;
 
-    public AgentStore(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public AgentStore(JdbcTemplate jdbc, ObjectMapper mapper, OfdProperties ofdProps, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.ofdProps = ofdProps;
+        this.tx = new TransactionTemplate(transactions);
     }
 
     @PostConstruct
@@ -67,6 +80,26 @@ public class AgentStore {
         } else {
             instanceId = ids.get(0);
         }
+        upgradeTimeModel();
+    }
+
+    /**
+     * Старая H2 писала last_success_to и doc_date_time так, будто стена UTC — это местное время кассы.
+     * ОФД при этом читал dateFrom/dateTo как местные часы, поэтому агент отставал на пояс кассы.
+     * Первый запуск новой версии сдвигает границы один раз (повтор закрыт меткой time_model);
+     * чеки за пропуск запрашиваются снова, дубли отсекаются по raw_id.
+     */
+    public void upgradeTimeModel() {
+        tx.executeWithoutResult(status -> {
+            if (OfdTime.TIME_MODEL.equals(meta("time_model"))) {
+                return;
+            }
+            int kkts = correctCollectBoundaries();
+            int receipts = correctStoredReceipts();
+            putMeta("time_model", OfdTime.TIME_MODEL);
+            log.info("Модель времени ОФД {}: границы {} касс, чеки {}. Пропуск будет запрошен снова, дубли отсекаются по Id ОФД.",
+                    OfdTime.TIME_MODEL, kkts, receipts);
+        });
     }
 
     public String instanceId() {
@@ -165,7 +198,8 @@ public class AgentStore {
                         + " WHERE seq > ? ORDER BY seq LIMIT ?",
                 (rs, i) -> new AgentReceiptDto(rs.getLong("seq"), rs.getString("inn"), rs.getString("kkt_reg_number"),
                         instant(rs, "collected_at"), read(rs.getString("payload"), OfdReceiptDto.class),
-                        rs.getObject("ofd_lag_seconds") == null ? null : rs.getLong("ofd_lag_seconds")),
+                        rs.getObject("ofd_lag_seconds") == null ? null : rs.getLong("ofd_lag_seconds"),
+                        OfdTime.ZONED_AGENT_VERSION, OfdTime.TIME_MODEL),
                 after, limit);
     }
 
@@ -212,6 +246,60 @@ public class AgentStore {
         List<Timestamp> v = jdbc.queryForList("SELECT MIN(last_success_to) FROM agent_collect_state", Timestamp.class);
         return v.isEmpty() || v.get(0) == null ? null : v.get(0).toInstant();
     }
+
+    private int correctCollectBoundaries() {
+        List<CollectState> states = jdbc.query("SELECT * FROM agent_collect_state",
+                (rs, i) -> new CollectState(rs.getString("kkt_reg_number"), rs.getString("inn"),
+                        instant(rs, "last_success_to"), rs.getBoolean("initial_done"),
+                        instant(rs, "last_attempt_at"), rs.getString("last_error")));
+        int n = 0;
+        for (CollectState state : states) {
+            if (state.lastSuccessTo() == null) continue;
+            Instant corrected = OfdTime.reinterpretUtcWall(state.lastSuccessTo(), ofdProps.kktZone(state.inn()));
+            saveCollectState(new CollectState(state.kktRegNumber(), state.inn(), corrected,
+                    state.initialDone(), state.lastAttemptAt(), state.lastError()));
+            n++;
+        }
+        return n;
+    }
+
+    private int correctStoredReceipts() {
+        int updated = 0;
+        long after = 0;
+        while (true) {
+            List<StoredReceipt> page = jdbc.query("SELECT seq, inn, payload FROM agent_receipt WHERE seq > ?"
+                            + " ORDER BY seq LIMIT 400",
+                    (rs, i) -> new StoredReceipt(rs.getLong("seq"), rs.getString("inn"), rs.getString("payload")),
+                    after);
+            if (page.isEmpty()) return updated;
+            for (StoredReceipt row : page) {
+                after = row.seq();
+                OfdReceiptDto dto = read(row.payload(), OfdReceiptDto.class);
+                ZoneId kkt = ofdProps.kktZone(row.inn());
+                ZoneId cdate = ofdProps.cdateZone(row.inn());
+                OfdTime.normalize(dto, kkt, cdate);
+                Instant doc = OfdTime.parse(dto.getDocDateTime(), kkt);
+                Long lag = OfdLag.seconds(dto.getCDateUtc(), dto.getDocDateTime(), cdate, kkt, null, null);
+                jdbc.update("UPDATE agent_receipt SET doc_date_time = ?, ofd_lag_seconds = ?, payload = ? WHERE seq = ?",
+                        doc == null ? null : ts(doc), lag, write(dto), row.seq());
+                updated++;
+            }
+        }
+    }
+
+    private String meta(String key) {
+        List<String> values = jdbc.queryForList("SELECT meta_value FROM agent_meta WHERE meta_key = ?", String.class, key);
+        return values.isEmpty() ? null : values.get(0);
+    }
+
+    private void putMeta(String key, String value) {
+        int n = jdbc.update("UPDATE agent_meta SET meta_value = ? WHERE meta_key = ?", value, key);
+        if (n == 0) {
+            jdbc.update("INSERT INTO agent_meta(meta_key, meta_value) VALUES (?,?)", key, value);
+        }
+    }
+
+    private record StoredReceipt(long seq, String inn, String payload) {}
 
     // ---------- утилиты ----------
 

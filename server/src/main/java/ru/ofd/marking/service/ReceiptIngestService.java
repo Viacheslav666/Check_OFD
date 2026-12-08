@@ -28,6 +28,15 @@ public class ReceiptIngestService {
 
     @Transactional
     public boolean ingest(OfdReceiptDto dto, Kkt kkt, Long agentId) {
+        return ingest(dto, kkt, agentId, null, null);
+    }
+
+    /**
+     * @param agentVersion версия агента; у release/pilot-2.3 это {@code 2.2.0}, поле timeModel пустое
+     * @param timeModel    {@code kkt-local-v1} у агента 2.4.0, который уже проставил смещение
+     */
+    @Transactional
+    public boolean ingest(OfdReceiptDto dto, Kkt kkt, Long agentId, String agentVersion, String timeModel) {
         String rawId = dto.getDocRawId() != null && !dto.getDocRawId().isBlank() ? dto.getDocRawId() : dto.getId();
         if (rawId == null || receiptRepository.existsByOfdRawId(rawId)) {
             return false;
@@ -45,7 +54,7 @@ public class ReceiptIngestService {
                 return false;
             }
         }
-        Receipt receipt = mapper.toReceipt(dto, kkt.getTradePoint());
+        Receipt receipt = mapper.toReceipt(dto, kkt.getTradePoint(), agentVersion, timeModel);
         if (receipt.getKktRegNumber() == null) {
             receipt.setKktRegNumber(kkt.getRegNumber());
         }

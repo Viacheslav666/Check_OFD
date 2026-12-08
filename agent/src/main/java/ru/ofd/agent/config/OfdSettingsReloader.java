@@ -1,9 +1,11 @@
 package ru.ofd.agent.config;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.support.CronExpression;
@@ -12,7 +14,7 @@ import ru.ofd.agent.security.AllowlistReloader;
 
 /**
  * Горячее применение настроек ОФД из agent.yml (окно «Настройки агента» сохраняет файл — служба подхватывает
- * изменения за ~10 с без перезапуска): ofd.api-key, ofd.inn, ofd.scheduler.cron/enabled, ofd.org-names.
+ * изменения за ~10 с без перезапуска): ofd.api-key, ofd.inn, ofd.scheduler.*, таймауты и паузы 429, ofd.org-names.
  * Значения с плейсхолдерами ${...} пропускаются (их задаёт окружение). Ключ ОФД в лог не пишется.
  */
 @Component
@@ -66,6 +68,44 @@ public class OfdSettingsReloader implements Consumer<Map<?, ?>> {
                     log.info("Сбор по расписанию {}", b ? "включён" : "выключен");
                 }
             }
+            String slow = str(get(sm, "slow-cron", "slowCron"));
+            if (usable(slow) && !slow.equals(props.getScheduler().getSlowCron())) {
+                if (CronExpression.isValidExpression(slow)) {
+                    log.info("Замедленное расписание обновлено: «{}» -> «{}»", props.getScheduler().getSlowCron(), slow);
+                    props.getScheduler().setSlowCron(slow);
+                } else {
+                    log.error("Замедленное расписание в agent.yml неверное ('{}'), оставляю «{}»",
+                            slow, props.getScheduler().getSlowCron());
+                }
+            }
+            Integer runs = intOrNull(get(sm, "consecutive-429-runs", "consecutive429Runs"));
+            if (runs != null && runs > 0 && runs != props.getScheduler().getConsecutive429Runs()) {
+                props.getScheduler().setConsecutive429Runs(runs);
+                log.info("Порог запусков с HTTP 429 для замедления сбора: {}", runs);
+            }
+            Integer clean = intOrNull(get(sm, "clean-runs-to-restore", "cleanRunsToRestore"));
+            if (clean != null && clean > 0 && clean != props.getScheduler().getCleanRunsToRestore()) {
+                props.getScheduler().setCleanRunsToRestore(clean);
+                log.info("Запусков без HTTP 429 для возврата интервала: {}", clean);
+            }
+        }
+        applyPositive(get(ofd, "connect-timeout-seconds", "connectTimeoutSeconds"), props.getConnectTimeoutSeconds(),
+                props::setConnectTimeoutSeconds, "Таймаут соединения с ОФД");
+        applyPositive(get(ofd, "read-timeout-seconds", "readTimeoutSeconds"), props.getReadTimeoutSeconds(),
+                props::setReadTimeoutSeconds, "Таймаут ответа ОФД");
+        applyPositive(get(ofd, "retry-after-cap-seconds", "retryAfterCapSeconds"), props.getRetryAfterCapSeconds(),
+                props::setRetryAfterCapSeconds, "Потолок Retry-After");
+        applyPositive(get(ofd, "max-run-seconds", "maxRunSeconds"), props.getMaxRunSeconds(),
+                props::setMaxRunSeconds, "Предел длительности сбора");
+        Integer networkRetry = intOrNull(get(ofd, "network-retry-seconds", "networkRetrySeconds"));
+        if (networkRetry != null && networkRetry >= 0 && networkRetry != props.getNetworkRetrySeconds()) {
+            props.setNetworkRetrySeconds(networkRetry);
+            log.info("Повтор после сетевой ошибки: {} с", networkRetry);
+        }
+        String backoff = backoffText(get(ofd, "rate-limit-backoff-seconds", "rateLimitBackoffSeconds"));
+        if (usable(backoff) && !backoff.equals(props.getRateLimitBackoffSeconds())) {
+            props.setRateLimitBackoffSeconds(backoff);
+            log.info("Паузы при HTTP 429 без Retry-After: {} с", backoff);
         }
         Object names = get(ofd, "org-names", "orgNames");
         if (names instanceof Map<?, ?> nm) {
@@ -90,5 +130,37 @@ public class OfdSettingsReloader implements Consumer<Map<?, ?>> {
 
     private static boolean usable(String v) {
         return v != null && !v.isEmpty() && !v.contains("${");
+    }
+
+    private static Integer intOrNull(Object o) {
+        if (o == null) return null;
+        String s = o.toString().trim();
+        if (!usable(s)) return null;
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String backoffText(Object o) {
+        if (o instanceof List<?> list) {
+            StringBuilder b = new StringBuilder();
+            for (Object item : list) {
+                if (item == null) continue;
+                if (!b.isEmpty()) b.append(',');
+                b.append(item.toString().trim());
+            }
+            return b.toString();
+        }
+        return str(o);
+    }
+
+    private static void applyPositive(Object raw, int current, IntConsumer set, String label) {
+        Integer n = intOrNull(raw);
+        if (n != null && n > 0 && n != current) {
+            set.accept(n);
+            log.info("{}: {} с", label, n);
+        }
     }
 }

@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.InputStream;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +12,7 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 
@@ -77,9 +77,10 @@ public class MockOfdClient implements OfdApiClient {
             copy.setUser(mockOrgName(inn));
             copy.setKktRegNumber(rnm);
             copy.setFnNumber(fn(rnm));
-            LocalDateTime local = LocalDateTime.ofInstant(at, ZoneId.of("Europe/Moscow"));
+            LocalDateTime local = LocalDateTime.ofInstant(at, OfdTime.KKT_ZONE);
             copy.setDocDateTime(local.toString().length() == 16 ? local + ":00" : local.toString().substring(0, 19));
-            copy.setCDateUtc(at.truncatedTo(ChronoUnit.SECONDS).toString().replace("Z", ""));
+            LocalDateTime arrived = LocalDateTime.ofInstant(at.plusSeconds(60).truncatedTo(ChronoUnit.SECONDS), OfdTime.CDATE_ZONE);
+            copy.setCDateUtc(arrived.toString().length() == 16 ? arrived + ":00" : arrived.toString().substring(0, 19));
             copy.setDocNumber(slot % 1_000_000);
             out.add(copy);
         }

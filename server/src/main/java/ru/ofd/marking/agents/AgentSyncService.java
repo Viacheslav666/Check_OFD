@@ -220,7 +220,9 @@ public class AgentSyncService {
                         String rnm = r.kktRegNumber() != null ? r.kktRegNumber() : r.receipt().getKktRegNumber();
                         Kkt kkt = kktByRnm.computeIfAbsent(rnm, x -> resolveUnknownKkt(x, a, r.inn()));
                         if (r.receipt().getUserInn() == null) r.receipt().setUserInn(r.inn());
-                        if (ingestService.ingest(r.receipt(), kkt, agentId)) {
+                        String version = firstNonBlank(r.agentVersion(), st.version());
+                        String timeModel = firstNonBlank(r.timeModel(), st.timeModel());
+                        if (ingestService.ingest(r.receipt(), kkt, agentId, version, timeModel)) {
                             pageInserted++;
                         }
                     }
@@ -283,6 +285,12 @@ public class AgentSyncService {
             change.accept(x);
             agentRepository.save(x);
         }));
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) return a;
+        if (b != null && !b.isBlank()) return b;
+        return null;
     }
 
     private String json(Object o) {

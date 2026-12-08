@@ -14,6 +14,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import ru.ofd.agent.collect.CollectorService;
 import ru.ofd.marking.contract.AgentApi;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.AgentStatusDto;
@@ -46,7 +47,10 @@ class AgentApiTest {
 
     @Test
     void tokenIsRequiredAndKeyNeverExposed() {
-        assertThat(get(AgentApi.HEALTH, null, String.class).getStatusCode().value()).isEqualTo(200);
+        ResponseEntity<String> health = get(AgentApi.HEALTH, null, String.class);
+        assertThat(health.getStatusCode().value()).isEqualTo(200);
+        assertThat(health.getBody()).contains("\"version\":\"" + OfdTime.ZONED_AGENT_VERSION + "\"")
+                .contains(OfdTime.TIME_MODEL);
         assertThat(get(AgentApi.STATUS, null, String.class).getStatusCode().value()).isEqualTo(401);
         assertThat(get(AgentApi.STATUS, "bad-token-xxxxxxxxxx", String.class).getStatusCode().value()).isEqualTo(401);
         ResponseEntity<String> ok = get(AgentApi.STATUS, TOKEN, String.class);
@@ -63,6 +67,8 @@ class AgentApiTest {
         assertThat(st.kktCount()).isEqualTo(8);
         assertThat(st.receiptsStored()).isGreaterThan(1000);
         assertThat(st.lastCollectError()).isNull();
+        assertThat(st.version()).isEqualTo(OfdTime.ZONED_AGENT_VERSION);
+        assertThat(st.timeModel()).isEqualTo(OfdTime.TIME_MODEL);
 
         AgentKktDto[] kkts = get(AgentApi.KKTS, TOKEN, AgentKktDto[].class).getBody();
         assertThat(kkts).hasSize(8);
@@ -84,6 +90,12 @@ class AgentApiTest {
             for (AgentReceiptDto r : page.items()) {
                 assertThat(r.seq()).isGreaterThan(after);
                 assertThat(r.receipt().getItems()).isNotEmpty();
+                if (ids.isEmpty()) {
+                    assertThat(r.agentVersion()).isEqualTo(OfdTime.ZONED_AGENT_VERSION);
+                    assertThat(r.timeModel()).isEqualTo(OfdTime.TIME_MODEL);
+                    assertThat(r.receipt().getDocDateTime()).contains("+04:00");
+                    assertThat(r.receipt().getCDateUtc()).contains("+03:00");
+                }
                 ids.add(r.receipt().getDocRawId());
             }
             pages++;

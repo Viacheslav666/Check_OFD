@@ -1,7 +1,6 @@
 package ru.ofd.marking.demo;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,6 +9,7 @@ import java.util.Random;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import ru.ofd.marking.OfdMarkingApplication;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.domain.TradePointKey;
 import ru.ofd.marking.domain.entity.Kkt;
 import ru.ofd.marking.domain.entity.TradePoint;
@@ -63,7 +63,7 @@ public final class SampleRatingDemo {
                 new Point("000000000003", "ДЕМО с. Сергиевск, ул. Шаблонная, 2", "Магазин «Разлив»", "0000000000900007", 85, 0.72, 0.85, 3),
                 new Point("000000000003", "ДЕМО п. Безенчук, ул. Черновая, 4", "Хлебный", "0000000000900008", 40, 1.0, 1.0, 0));
         Random rnd = new Random(42);
-        LocalDateTime base = LocalDateTime.now(ZoneId.of("Europe/Samara")).minusDays(6).withHour(9).withMinute(0);
+        LocalDateTime base = LocalDateTime.now(OfdTime.KKT_ZONE).minusDays(6).withHour(9).withMinute(0);
         int seq = 0;
         for (Point p : points) {
             TradePoint tp = new TradePoint();
@@ -100,7 +100,8 @@ public final class SampleRatingDemo {
                 dto.setDocNumber((long) seq);
                 LocalDateTime when = base.plusMinutes((long) i * 67 % (6 * 24 * 60));
                 dto.setDocDateTime(LOCAL.format(when));
-                dto.setCDateUtc(LOCAL.format(when.minusHours(4)));
+                dto.setCDateUtc(LOCAL.format(when.atZone(OfdTime.KKT_ZONE).plusSeconds(60)
+                        .withZoneSameInstant(OfdTime.CDATE_ZONE)));
                 dto.setOperationType("Income");
                 dto.setTotalSumm(items.stream().mapToLong(OfdReceiptDto.OfdItemDto::getTotal).sum());
                 dto.setItems(items);

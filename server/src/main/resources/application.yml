@@ -52,6 +52,12 @@ central:
   placeholder-rebind-on-startup: ${PLACEHOLDER_REBIND_ON_STARTUP:true}
   placeholder-rebind-batch-size: ${PLACEHOLDER_REBIND_BATCH_SIZE:2000}
 
+# Наивные строки ОФД: DocDateTime — местное время кассы, CDateUtc — московское.
+# Переопределение по ИНН необязательно: ofd.kkt-zone-by-inn.<инн>, ofd.cdate-zone-by-inn.<инн>
+ofd:
+  kkt-zone: ${OFD_KKT_ZONE:Europe/Samara}
+  cdate-zone: ${OFD_CDATE_ZONE:Europe/Moscow}
+
 app:
   client-api-key: ${CLIENT_API_KEY:}
   default-worst-threshold-percent: 25.0

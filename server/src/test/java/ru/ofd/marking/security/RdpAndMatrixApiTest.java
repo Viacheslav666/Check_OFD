@@ -131,8 +131,8 @@ class RdpAndMatrixApiTest extends IntegrationTestBase {
         assertThat(row.getPetCapacityLiters()).isEqualByComparingTo("240");
         assertThat(row.getBeerLiters()).isEqualByComparingTo("0");
 
-        Instant from = Instant.parse("2026-11-24T16:00:00Z");
-        Instant to = Instant.parse("2026-11-24T17:00:00Z");
+        Instant from = Instant.parse("2026-11-24T12:00:00Z");
+        Instant to = Instant.parse("2026-11-24T13:00:00Z");
         String digest = reports.hourlyText(from, to);
         assertThat(digest).contains("31782").contains("240").contains("pet_over").doesNotContain(token);
 

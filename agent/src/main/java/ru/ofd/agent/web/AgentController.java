@@ -1,14 +1,17 @@
 package ru.ofd.agent.web;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import ru.ofd.agent.collect.AdaptiveCollectSchedule;
 import ru.ofd.agent.collect.CollectorService;
 import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentApi;
+import ru.ofd.marking.contract.OfdTime;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.AgentStatusDto;
@@ -21,15 +24,30 @@ public class AgentController {
 
     private final CollectorService collector;
     private final AgentStore store;
+    private final AdaptiveCollectSchedule schedule;
 
-    public AgentController(CollectorService collector, AgentStore store) {
+    public AgentController(CollectorService collector, AgentStore store, AdaptiveCollectSchedule schedule) {
         this.collector = collector;
         this.store = store;
+        this.schedule = schedule;
     }
 
     @GetMapping(AgentApi.HEALTH)
     public Map<String, Object> health() {
-        return Map.of("status", "UP", "api", AgentApi.VERSION, "version", CollectorService.VERSION);
+        AgentStatusDto st = collector.status();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("status", "UP");
+        m.put("api", AgentApi.VERSION);
+        m.put("version", CollectorService.VERSION);
+        m.put("timeModel", OfdTime.TIME_MODEL);
+        m.put("collecting", st.collecting());
+        m.put("lastRunStatus", st.lastRunStatus());
+        m.put("lastRunError", st.lastCollectError());
+        m.put("lastRunFinishedAt", st.lastCollectFinishedAt());
+        m.put("nextRunAt", st.nextRunAt());
+        m.put("collectCron", schedule.effectiveCron());
+        m.put("collectSlowed", schedule.isSlowed());
+        return m;
     }
 
     @GetMapping(AgentApi.STATUS)

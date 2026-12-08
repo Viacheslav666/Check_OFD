@@ -39,7 +39,7 @@ public class Receipt {
     private Instant docDateTime;
     @Column(name = "c_date_utc")
     private Instant cDateUtc;
-    /** CDateUtc − DocDateTime, секунды. Наивный DocDateTime для лага — Europe/Samara. */
+    /** CDateUtc − DocDateTime, секунды. Наивный DocDateTime — Europe/Samara, наивный CDateUtc — Europe/Moscow. */
     @Column(name = "ofd_lag_seconds")
     private Long ofdLagSeconds;
     @Column(name = "total_sum_kopecks", nullable = false)

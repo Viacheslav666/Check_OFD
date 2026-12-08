@@ -3,7 +3,7 @@ package ru.ofd.marking.web.api;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -141,19 +141,20 @@ public class TaraController {
                 reports.receiptsPage(p.from, p.to, inn, tradePointId, taraClass, 0, take, columns, null);
         boolean truncated = result.total() > result.items().size();
         String note = TaraReceiptsExport.warning(result.total(), take, truncated);
-        String fromDay = p.from.atOffset(ZoneOffset.UTC).toLocalDate().toString();
-        String toDay = p.to.atOffset(ZoneOffset.UTC).minusNanos(1).toLocalDate().toString();
-        String periodLabel = fromDay + " – " + toDay;
+        ZoneId zone = reports.zoneId();
+        String fromDay = p.from.atZone(zone).toLocalDate().toString();
+        String toDay = p.to.atZone(zone).minusNanos(1).toLocalDate().toString();
+        String periodLabel = fromDay + " – " + toDay + " (" + zone.getId() + ")";
         String base = "ofd-mismatches-" + fromDay + "_" + toDay;
         byte[] body;
         String filename;
         MediaType type;
         if ("csv".equalsIgnoreCase(format)) {
-            body = TaraReceiptsExport.csv(result.items(), note);
+            body = TaraReceiptsExport.csv(result.items(), note, zone);
             filename = base + ".csv";
             type = MediaType.parseMediaType("text/csv; charset=UTF-8");
         } else if ("xlsx".equalsIgnoreCase(format)) {
-            body = TaraReceiptsExport.xlsx(result.items(), periodLabel, note);
+            body = TaraReceiptsExport.xlsx(result.items(), periodLabel, note, zone);
             filename = base + ".xlsx";
             type = MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         } else {

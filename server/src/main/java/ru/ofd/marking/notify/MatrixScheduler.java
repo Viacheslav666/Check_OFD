@@ -144,8 +144,12 @@ public class MatrixScheduler {
             if (alerts.alreadySent(id)) {
                 continue;
             }
+            Object when = row.get("docDateTime");
+            String whenText = when instanceof Instant instant
+                    ? MatrixTexts.formatWhen(instant, reports.zoneId())
+                    : String.valueOf(when);
             String text = MatrixTexts.immediate(
-                    String.valueOf(row.get("docDateTime")),
+                    whenText,
                     String.valueOf(row.get("tradePoint")),
                     row.get("docNumber") == null ? null : ((Number) row.get("docNumber")).longValue(),
                     String.valueOf(row.get("taraClass")),

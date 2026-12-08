@@ -28,9 +28,10 @@ class WireMockOfdClientTest {
         props.setBaseUrl(wm.getHttpBaseUrl());
         props.setApiKey("test-secret-key");
         props.setInn("7707083893");
-        props.setRateLimitMs(10);
+        props.setRateLimitMs(0);
         props.setMaxRetries(2);
-        props.setRetryBackoffMs(50);
+        props.setRetryBackoffMs(0);
+        props.setRateLimitBackoffSeconds("0,0,0");
         ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
         client = new RateLimitedHttpOfdClient(props, mapper);
     }
@@ -102,5 +103,19 @@ class WireMockOfdClientTest {
                 .willReturn(okJson("{\"Status\":\"Success\",\"Data\":[]}")));
 
         assertThat(client.listKkts("7707083893")).isEmpty();
+    }
+
+    @Test
+    void requestsReceiptsInKktWallClock() {
+        stubFor(get(urlPathMatching("/api/integration/v2/inn/7707083893/kkt/.*/receipts-info"))
+                .willReturn(okJson("{\"Status\":\"Success\",\"Data\":[]}")));
+
+        client.receiptsInfo("7707083893", "0005956962031875",
+                Instant.parse("2026-12-07T08:29:00Z"),
+                Instant.parse("2026-12-07T10:00:00Z"));
+
+        verify(getRequestedFor(urlPathMatching("/api/integration/v2/inn/7707083893/kkt/.*/receipts-info"))
+                .withQueryParam("dateFrom", equalTo("2026-12-07T12:29:00"))
+                .withQueryParam("dateTo", equalTo("2026-12-07T14:00:00")));
     }
 }
