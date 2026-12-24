@@ -1,0 +1,85 @@
+# Центр ОФД (ofd-marking-server) + PostgreSQL для сервера 192.168.31.196 (ansible-main).
+# Каталог на сервере: /opt/check-ofd. Образ берётся из GHCR, сборки на сервере нет.
+#
+#   cp .env.example .env && nano .env          # задать DB_PASSWORD и CENTER_SECRETS_KEY
+#   docker compose pull && docker compose up -d
+#   curl -fsS http://127.0.0.1:18443/api/health
+#
+# Порт 5432 на сервере занят esp-monitor-db-1, поэтому БД наружу не публикуется.
+
+name: check-ofd
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ofd-marking-db
+    environment:
+      POSTGRES_DB: ofd_marking
+      POSTGRES_USER: ofd
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD в .env}
+    volumes:
+      - ofd_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ofd -d ofd_marking"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  server:
+    image: ghcr.io/viacheslav666/check_ofd:${IMAGE_TAG:-latest}
+    container_name: ofd-marking-server
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${OFD_HOST_PORT:-18443}:18443"
+    environment:
+      SERVER_PORT: "18443"
+      TZ: ${TZ:-Europe/Samara}
+      # Ограничение памяти JVM (на сервере 3,8 ГБ ОЗУ). JAVA_TOOL_OPTIONS JVM читает сам,
+      # ENTRYPOINT образа его не перетирает; явный -Xmx важнее -XX:MaxRAMPercentage=75 из образа.
+      JAVA_TOOL_OPTIONS: "-Xmx512m -XX:MaxMetaspaceSize=192m"
+      DB_URL: jdbc:postgresql://db:5432/ofd_marking
+      DB_USER: ofd
+      DB_PASSWORD: ${DB_PASSWORD:?Задайте DB_PASSWORD в .env}
+      # Ключ AES-256 (Base64 от 32 байт) для шифрования токенов агентов и секретов в БД.
+      CENTER_SECRETS_KEY: ${CENTER_SECRETS_KEY:?Задайте CENTER_SECRETS_KEY в .env}
+      CENTER_SECRETS_KEY_FILE: /var/ofd/center-secrets.key
+      # Ключ доступа клиента к API (заголовок X-Api-Key). Пусто — без проверки.
+      CLIENT_API_KEY: ${CLIENT_API_KEY:-}
+      # Опрос агентов
+      CENTRAL_POLL_ENABLED: ${CENTRAL_POLL_ENABLED:-true}
+      CENTRAL_POLL_CRON: ${CENTRAL_POLL_CRON:-0 */5 * * * *}
+      CENTRAL_POLL_ON_STARTUP: ${CENTRAL_POLL_ON_STARTUP:-true}
+      # Боевой режим: демо-агентов не создаём, агенты добавляются в ЛК.
+      CENTRAL_BOOTSTRAP_AGENTS: ""
+      # Хранение чеков, дней (0 — не чистить).
+      RECEIPT_RETENTION_DAYS: ${RECEIPT_RETENTION_DAYS:-90}
+      RECEIPT_RETENTION_CRON: "${RECEIPT_RETENTION_CRON:-0 0 3 * * *}"
+      # Matrix по умолчанию выключен в настройках; планировщик можно отключить здесь.
+      CENTRAL_MATRIX_SCHEDULER: ${CENTRAL_MATRIX_SCHEDULER:-true}
+    volumes:
+      - server_secrets:/var/ofd
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18443/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  ofd_pgdata:
+  server_secrets:
