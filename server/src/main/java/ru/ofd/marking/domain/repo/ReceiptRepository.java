@@ -40,4 +40,13 @@ public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
     Page<Receipt> search(@Param("from") Instant from, @Param("to") Instant to,
                          @Param("tpId") Long tpId, @Param("kkt") String kkt,
                          @Param("markedOnly") boolean markedOnly, Pageable pageable);
+
+    /** Чеки за период вместе с точкой и позициями (для отчёта по возвратам). */
+    @Query("""
+        select distinct r from Receipt r
+        join fetch r.tradePoint
+        left join fetch r.items
+        where r.docDateTime >= :from and r.docDateTime < :to
+        """)
+    List<Receipt> findWithItemsBetween(@Param("from") Instant from, @Param("to") Instant to);
 }

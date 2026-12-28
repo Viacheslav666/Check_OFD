@@ -2,6 +2,7 @@ package ru.ofd.marking.notify;
 
 import org.springframework.beans.factory.ObjectProvider;
 import ru.ofd.marking.supervisors.SupervisorDigest;
+import ru.ofd.marking.supervisors.SupervisorReturnsReport;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -35,10 +36,12 @@ public class MatrixScheduler {
     private final OfdEventBus bus;
     private final AlertMarker alerts;
     private final ObjectProvider<SupervisorDigest> supervisorDigest;
+    private final ObjectProvider<SupervisorReturnsReport> returnsReport;
 
     public MatrixScheduler(CentralProperties props, SettingsService settings, TaraReportService reports,
                            TaraService tara, OfdEventBus bus, AlertMarker alerts,
-                           ObjectProvider<SupervisorDigest> supervisorDigest) {
+                           ObjectProvider<SupervisorDigest> supervisorDigest,
+                           ObjectProvider<SupervisorReturnsReport> returnsReport) {
         this.props = props;
         this.settings = settings;
         this.reports = reports;
@@ -46,6 +49,7 @@ public class MatrixScheduler {
         this.bus = bus;
         this.alerts = alerts;
         this.supervisorDigest = supervisorDigest;
+        this.returnsReport = returnsReport;
     }
 
     @Scheduled(fixedDelayString = "${central.matrix-tick-ms:60000}", initialDelayString = "${central.matrix-tick-ms:60000}")
@@ -112,6 +116,17 @@ public class MatrixScheduler {
             return;
         }
         String day = now.toLocalDate().toString();
+        // Отчёт «Возвраты + точки без отправки чеков в ОФД» в общий чат супервайзеров.
+        // Своя отметка об отправке (matrix_last_returns_report), поэтому не зависит от matrix_last_eod
+        // и не шлётся повторно, если endOfDay за день вызывается несколько раз.
+        SupervisorReturnsReport returns = returnsReport == null ? null : returnsReport.getIfAvailable();
+        if (returns != null) {
+            try {
+                returns.sendScheduled(now.toLocalDate());
+            } catch (Exception e) {
+                log.warn("Matrix: отчёт по возвратам не отправлен, {}", e.getClass().getSimpleName());
+            }
+        }
         if (day.equals(settings.get("matrix_last_eod", ""))) {
             return;
         }
