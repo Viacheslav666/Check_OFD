@@ -60,12 +60,16 @@ public class MatrixScheduler {
         try {
             boolean matrix = settings.flag("matrix_enabled", false);
             boolean kafka = settings.flag("kafka_enabled", false);
-            if (matrix || kafka) {
-                hourly(matrix);
+            // central.matrix-tara-alerts=false: уведомления по таре в Matrix выключены,
+            // остаётся только ежедневный отчёт по возвратам и точкам без чеков в ОФД.
+            boolean taraAlerts = props.isMatrixTaraAlerts();
+            boolean hourlyMatrix = matrix && taraAlerts;
+            if (hourlyMatrix || kafka) {
+                hourly(hourlyMatrix);
             }
             if (matrix) {
                 endOfDay();
-                if (ZonedDateTime.now(reports.zoneId()).getMinute() % 10 == 0) {
+                if (taraAlerts && ZonedDateTime.now(reports.zoneId()).getMinute() % 10 == 0) {
                     pending();
                 }
             }
@@ -127,6 +131,10 @@ public class MatrixScheduler {
                 log.warn("Matrix: отчёт по возвратам не отправлен, {}", e.getClass().getSimpleName());
             }
         }
+        if (!props.isMatrixTaraAlerts()) {
+            // Дневная сводка по таре и рейтинг ТТ супервайзерам выключены флагом.
+            return;
+        }
         if (day.equals(settings.get("matrix_last_eod", ""))) {
             return;
         }
@@ -147,6 +155,9 @@ public class MatrixScheduler {
     }
 
     private void pending() {
+        if (!props.isMatrixTaraAlerts()) {
+            return;
+        }
         BigDecimal threshold = settings.decimal("tara_alert_liters", "10");
         Instant to = Instant.now();
         Instant from = to.minus(24, ChronoUnit.HOURS);

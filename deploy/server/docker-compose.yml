@@ -64,6 +64,9 @@ services:
       RECEIPT_RETENTION_CRON: "${RECEIPT_RETENTION_CRON:-0 0 3 * * *}"
       # Matrix по умолчанию выключен в настройках; планировщик можно отключить здесь.
       CENTRAL_MATRIX_SCHEDULER: ${CENTRAL_MATRIX_SCHEDULER:-true}
+      # Уведомления по таре в Matrix (часовой дайджест, срочные алерты, дневная сводка, рейтинг супервайзерам).
+      # false — в Matrix только ежедневный отчёт в 23:0x по Самаре: точки без чеков в ОФД > 12 ч и возвраты.
+      CENTRAL_MATRIX_TARA_ALERTS: ${CENTRAL_MATRIX_TARA_ALERTS:-false}
     volumes:
       - server_secrets:/var/ofd
     mem_limit: 768m

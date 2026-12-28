@@ -30,6 +30,13 @@ public class CentralProperties {
     /** Планировщик Matrix. В тестах выключается, чтобы не ходить в сеть. */
     private boolean matrixSchedulerEnabled = true;
     /**
+     * Уведомления по таре в Matrix: часовой дайджест, срочные алерты по расхождениям тары,
+     * дневная сводка по таре и дневной рейтинг ТТ супервайзерам в личку.
+     * false — в Matrix уходит только ежедневный отчёт по возвратам и точкам без чеков в ОФД (23:0x по Самаре).
+     * По умолчанию true (прежнее поведение); на сервере выключается через CENTRAL_MATRIX_TARA_ALERTS=false.
+     */
+    private boolean matrixTaraAlerts = true;
+    /**
      * Сколько дней хранить чеки в центре (по дате документа). 0 — не чистить.
      * По умолчанию 90 дней (3 месяца).
      */
@@ -70,6 +77,8 @@ public class CentralProperties {
     public void setSecretsKeyFile(String secretsKeyFile) { this.secretsKeyFile = secretsKeyFile; }
     public boolean isMatrixSchedulerEnabled() { return matrixSchedulerEnabled; }
     public void setMatrixSchedulerEnabled(boolean matrixSchedulerEnabled) { this.matrixSchedulerEnabled = matrixSchedulerEnabled; }
+    public boolean isMatrixTaraAlerts() { return matrixTaraAlerts; }
+    public void setMatrixTaraAlerts(boolean matrixTaraAlerts) { this.matrixTaraAlerts = matrixTaraAlerts; }
     public int getReceiptRetentionDays() { return receiptRetentionDays; }
     public void setReceiptRetentionDays(int receiptRetentionDays) { this.receiptRetentionDays = receiptRetentionDays; }
     public String getReceiptRetentionCron() { return receiptRetentionCron; }

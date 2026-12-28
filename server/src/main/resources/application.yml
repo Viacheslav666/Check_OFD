@@ -44,6 +44,9 @@ central:
   secrets-key: ${CENTER_SECRETS_KEY:}
   secrets-key-file: ${CENTER_SECRETS_KEY_FILE:./data/center-secrets.key}
   matrix-scheduler-enabled: ${CENTRAL_MATRIX_SCHEDULER:true}
+  # Уведомления по таре в Matrix (часовой дайджест, срочные алерты, дневная сводка, рейтинг супервайзерам).
+  # false — в Matrix только ежедневный отчёт по возвратам и точкам без чеков в ОФД.
+  matrix-tara-alerts: ${CENTRAL_MATRIX_TARA_ALERTS:true}
   matrix-tick-ms: ${CENTRAL_MATRIX_TICK_MS:60000}
   # Хранение чеков: старше N дней (по дате документа) удаляются раз в сутки. 0 — не чистить.
   receipt-retention-days: ${RECEIPT_RETENTION_DAYS:90}

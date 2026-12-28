@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ofd.marking.bus.OfdEventBus;
 import ru.ofd.marking.bus.OfdTopics;
+import ru.ofd.marking.config.CentralProperties;
 import ru.ofd.marking.domain.entity.Receipt;
 import ru.ofd.marking.domain.entity.ReceiptItem;
 import ru.ofd.marking.domain.entity.ReceiptTara;
@@ -47,11 +48,12 @@ public class TaraService {
     private final ObjectProvider<SupervisorNotifier> notifier;
 
     private final OrgNameRegistry orgNames;
+    private final CentralProperties props;
 
     public TaraService(TaraEngine engine, ReceiptTaraRepository taraRepository, ReceiptRepository receiptRepository,
                        SettingsService settings, PostCommit postCommit, OfdEventBus bus, MatrixSender matrix,
                        SecretStore secrets, AlertMarker alerts, ObjectProvider<SupervisorNotifier> notifier,
-                       OrgNameRegistry orgNames) {
+                       OrgNameRegistry orgNames, CentralProperties props) {
         this.orgNames = orgNames;
         this.engine = engine;
         this.taraRepository = taraRepository;
@@ -63,6 +65,7 @@ public class TaraService {
         this.secrets = secrets;
         this.alerts = alerts;
         this.notifier = notifier;
+        this.props = props;
     }
 
     @Transactional
@@ -93,7 +96,9 @@ public class TaraService {
         String key = OfdTopics.key(receipt.getOfdRawId(), receipt.getUserInn(), receipt.getFnNumber(), receipt.getDocNumber());
         Map<String, Object> receiptBody = receiptBody(receipt);
         Map<String, Object> taraBody = taraBody(receipt, outcome);
-        boolean immediate = notify && outcome.immediate(settings.decimal("tara_alert_liters", "10"))
+        // central.matrix-tara-alerts=false: срочные алерты по расхождениям тары в Matrix не шлются.
+        boolean immediate = notify && props.isMatrixTaraAlerts()
+                && outcome.immediate(settings.decimal("tara_alert_liters", "10"))
                 && !alerts.alreadySent(receipt.getId());
         String immediateText = immediate ? immediateText(receipt, outcome) : null;
         long receiptId = receipt.getId();
