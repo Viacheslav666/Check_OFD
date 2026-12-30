@@ -59,6 +59,8 @@ public class Agent {
     /** Постоянный ID агента (agent.id) из файла регистрации или статуса агента. */
     @Column(name = "agent_uid", length = 64, unique = true)
     private String agentUid;
+    @Column(name = "last_fns_error_seq", nullable = false)
+    private long lastFnsErrorSeq;
 
     public String baseUrl() {
         String h = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
@@ -87,6 +89,8 @@ public class Agent {
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
     public long getLastCursor() { return lastCursor; }
     public void setLastCursor(long lastCursor) { this.lastCursor = lastCursor; }
+    public long getLastFnsErrorSeq() { return lastFnsErrorSeq; }
+    public void setLastFnsErrorSeq(long lastFnsErrorSeq) { this.lastFnsErrorSeq = lastFnsErrorSeq; }
     public String getAgentInstanceId() { return agentInstanceId; }
     public void setAgentInstanceId(String agentInstanceId) { this.agentInstanceId = agentInstanceId; }
     public Long getAgentMaxSeq() { return agentMaxSeq; }

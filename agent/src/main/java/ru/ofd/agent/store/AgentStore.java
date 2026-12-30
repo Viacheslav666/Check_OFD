@@ -19,6 +19,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import ru.ofd.agent.config.OfdProperties;
+import ru.ofd.marking.contract.AgentFnsErrorDto;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.OfdLag;
@@ -52,7 +53,15 @@ public class AgentStore {
                 + " last_attempt_at TIMESTAMP WITH TIME ZONE, last_error VARCHAR(2000))",
         // Кэш названий юрлиц из ОФД (тег 1048 «Пользователь»): показываем человеку название вместо ИНН.
         "CREATE TABLE IF NOT EXISTS agent_org (inn VARCHAR(12) PRIMARY KEY, name VARCHAR(500) NOT NULL,"
-                + " source VARCHAR(32), updated_at TIMESTAMP WITH TIME ZONE NOT NULL)"
+                + " source VARCHAR(32), updated_at TIMESTAMP WITH TIME ZONE NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS agent_fns_error (seq BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + " dedup_key VARCHAR(160) NOT NULL UNIQUE, inn VARCHAR(12) NOT NULL,"
+                + " kkt_reg_number VARCHAR(32) NOT NULL, zn_number VARCHAR(64), fn_number VARCHAR(64),"
+                + " doc_number BIGINT, doc_date_time TIMESTAMP WITH TIME ZONE, ofd_date_time TIMESTAMP WITH TIME ZONE,"
+                + " error_code VARCHAR(32) NOT NULL, error_name VARCHAR(500), error_description VARCHAR(2000),"
+                + " error_solution VARCHAR(2000), error_count INT NOT NULL DEFAULT 1, address VARCHAR(500),"
+                + " collected_at TIMESTAMP WITH TIME ZONE NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS idx_agent_fns_error_doc ON agent_fns_error(doc_date_time)"
     };
 
     private final JdbcTemplate jdbc;
@@ -199,7 +208,7 @@ public class AgentStore {
                 (rs, i) -> new AgentReceiptDto(rs.getLong("seq"), rs.getString("inn"), rs.getString("kkt_reg_number"),
                         instant(rs, "collected_at"), read(rs.getString("payload"), OfdReceiptDto.class),
                         rs.getObject("ofd_lag_seconds") == null ? null : rs.getLong("ofd_lag_seconds"),
-                        OfdTime.ZONED_AGENT_VERSION, OfdTime.TIME_MODEL),
+                        ru.ofd.agent.collect.CollectorService.VERSION, OfdTime.TIME_MODEL),
                 after, limit);
     }
 
@@ -214,7 +223,97 @@ public class AgentStore {
     }
 
     public int purgeOlderThan(Instant border) {
+        jdbc.update("DELETE FROM agent_fns_error WHERE collected_at < ? AND (doc_date_time IS NULL OR doc_date_time < ?)",
+                ts(border), ts(border));
         return jdbc.update("DELETE FROM agent_receipt WHERE doc_date_time < ?", ts(border));
+    }
+
+    // ---------- Ошибки ФНС ----------
+
+    public boolean saveFnsError(String dedupKey, String inn, String kktRegNumber, String znNumber, String fnNumber,
+                                Long docNumber, Instant docDateTime, Instant ofdDateTime,
+                                String errorCode, String errorName, String errorDescription, String errorSolution,
+                                int errorCount, String address) {
+        if (dedupKey == null || dedupKey.isBlank() || kktRegNumber == null || kktRegNumber.isBlank()
+                || errorCode == null || errorCode.isBlank()) {
+            return false;
+        }
+        int cnt = Math.max(1, errorCount);
+        String name = truncate(errorName, 490);
+        String desc = truncate(errorDescription, 1950);
+        String sol = truncate(errorSolution, 1950);
+        String addr = truncate(address, 490);
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            List<Integer> existing = jdbc.queryForList(
+                    "SELECT error_count FROM agent_fns_error WHERE dedup_key = ?", Integer.class, dedupKey);
+            if (!existing.isEmpty()) {
+                if (existing.get(0) >= cnt) {
+                    return false;
+                }
+                // Если для сводной записи K:... количество выросло — перевставляем с новым seq, чтобы центр подтянул обновление.
+                jdbc.update("DELETE FROM agent_fns_error WHERE dedup_key = ?", dedupKey);
+            }
+            try {
+                jdbc.update("INSERT INTO agent_fns_error(dedup_key, inn, kkt_reg_number, zn_number, fn_number,"
+                                + " doc_number, doc_date_time, ofd_date_time, error_code, error_name, error_description,"
+                                + " error_solution, error_count, address, collected_at)"
+                                + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        dedupKey, inn == null ? "" : inn, kktRegNumber.trim(), znNumber, fnNumber,
+                        docNumber, ts(docDateTime), ts(ofdDateTime), errorCode.trim(), name, desc, sol,
+                        cnt, addr, ts(Instant.now()));
+                return true;
+            } catch (DuplicateKeyException e) {
+                return false;
+            }
+        }));
+    }
+
+    public List<AgentFnsErrorDto> fnsErrorsAfter(long afterSeq, int limit) {
+        return jdbc.query("SELECT * FROM agent_fns_error WHERE seq > ? ORDER BY seq ASC LIMIT ?",
+                (rs, i) -> new AgentFnsErrorDto(
+                        rs.getLong("seq"),
+                        rs.getString("dedup_key"),
+                        rs.getString("inn"),
+                        rs.getString("kkt_reg_number"),
+                        rs.getString("zn_number"),
+                        rs.getString("fn_number"),
+                        rs.getObject("doc_number") == null ? null : rs.getLong("doc_number"),
+                        instant(rs, "doc_date_time"),
+                        instant(rs, "ofd_date_time"),
+                        rs.getString("error_code"),
+                        rs.getString("error_name"),
+                        rs.getString("error_description"),
+                        rs.getString("error_solution"),
+                        rs.getInt("error_count"),
+                        rs.getString("address"),
+                        instant(rs, "collected_at")),
+                afterSeq, limit);
+    }
+
+    public long maxFnsErrorSeq() {
+        Long v = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM agent_fns_error", Long.class);
+        return v == null ? 0L : v;
+    }
+
+    public Instant lastFnsErrorCheckedTo() {
+        String v = meta("fns_error_checked_to");
+        if (v == null || v.isBlank()) return null;
+        try {
+            return Instant.parse(v);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void saveFnsErrorCheckedTo(Instant to) {
+        if (to != null) {
+            putMeta("fns_error_checked_to", to.toString());
+        }
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return null;
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     // ---------- Состояние сбора по ККТ ----------

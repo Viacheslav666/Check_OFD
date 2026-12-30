@@ -12,11 +12,13 @@ import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.ofd.marking.domain.entity.Receipt;
 import ru.ofd.marking.domain.entity.ReceiptItem;
 import ru.ofd.marking.domain.repo.ReceiptRepository;
+import ru.ofd.marking.service.FnsErrorService;
 import ru.ofd.marking.service.SettingsService;
 import ru.ofd.marking.service.SilentPointsService;
 
@@ -48,13 +50,22 @@ public class SupervisorReturnsReport {
     private final SilentPointsService silentPoints;
     private final SupervisorNotifier notifier;
     private final SettingsService settings;
+    private final FnsErrorService fnsErrors;
 
     public SupervisorReturnsReport(ReceiptRepository receipts, SilentPointsService silentPoints,
                                    SupervisorNotifier notifier, SettingsService settings) {
+        this(receipts, silentPoints, notifier, settings, null);
+    }
+
+    @Autowired
+    public SupervisorReturnsReport(ReceiptRepository receipts, SilentPointsService silentPoints,
+                                   SupervisorNotifier notifier, SettingsService settings,
+                                   FnsErrorService fnsErrors) {
         this.receipts = receipts;
         this.silentPoints = silentPoints;
         this.notifier = notifier;
         this.settings = settings;
+        this.fnsErrors = fnsErrors;
     }
 
     public enum Result { SENT, DUPLICATE, DISABLED, FAILED }
@@ -91,7 +102,8 @@ public class SupervisorReturnsReport {
                 .thenComparing(r -> r.getId() == null ? 0L : r.getId()));
 
         Map<String, Object> silent = silentPoints.list(SILENT_HOURS, SILENT_LOOKBACK_DAYS, null);
-        return format(day, returns, silentRows(silent));
+        List<FnsErrorService.KktErrorRow> dayErrors = fnsErrors == null ? List.of() : fnsErrors.forDay(day);
+        return format(day, returns, silentRows(silent), dayErrors);
     }
 
     @SuppressWarnings("unchecked")
@@ -108,7 +120,12 @@ public class SupervisorReturnsReport {
         return out;
     }
 
-    static String format(LocalDate day, List<Receipt> returns, List<Map<String, Object>> silent) {
+    public static String format(LocalDate day, List<Receipt> returns, List<Map<String, Object>> silent) {
+        return format(day, returns, silent, List.of());
+    }
+
+    public static String format(LocalDate day, List<Receipt> returns, List<Map<String, Object>> silent,
+                                List<FnsErrorService.KktErrorRow> fnsErrors) {
         String d = day.format(DATE);
         StringBuilder sb = new StringBuilder();
         sb.append("Возвраты за ").append(d).append(": ").append(returns.size());
@@ -136,7 +153,44 @@ public class SupervisorReturnsReport {
                 n++;
             }
         }
+        if (fnsErrors != null && !fnsErrors.isEmpty()) {
+            sb.append("\n\nККТ с ошибками ФНС за ").append(d).append(": ").append(fnsErrors.size());
+            int n = 0;
+            for (FnsErrorService.KktErrorRow row : fnsErrors) {
+                if (n >= MAX_LINES) {
+                    sb.append("\n… и ещё ").append(fnsErrors.size() - n);
+                    break;
+                }
+                sb.append('\n').append(fnsErrorLine(row));
+                n++;
+            }
+        }
         return sb.toString();
+    }
+
+    static String fnsErrorLine(FnsErrorService.KktErrorRow row) {
+        StringBuilder sb = new StringBuilder("- ");
+        sb.append(row.tradePoint() == null || row.tradePoint().isBlank() ? "Точка не указана" : row.tradePoint().trim());
+        if (row.orgName() != null && !row.orgName().isBlank()) {
+            sb.append(" (").append(row.orgName().trim()).append(')');
+        }
+        sb.append(", ККТ ").append(row.kktRegNumber());
+        sb.append(" — ошибка ").append(row.errorCode());
+        String msg = row.errorName() != null && !row.errorName().isBlank() ? row.errorName().trim() : row.errorDescription();
+        if (msg != null && !msg.isBlank()) {
+            sb.append(" (").append(msg.trim()).append(')');
+        }
+        sb.append(": ").append(row.receiptCount()).append(' ').append(receiptWord(row.receiptCount()));
+        return sb.toString();
+    }
+
+    private static String receiptWord(int n) {
+        int m100 = Math.abs(n) % 100;
+        int m10 = m100 % 10;
+        if (m100 >= 11 && m100 <= 14) return "чеков";
+        if (m10 == 1) return "чек";
+        if (m10 >= 2 && m10 <= 4) return "чека";
+        return "чеков";
     }
 
     static String returnLine(Receipt r) {

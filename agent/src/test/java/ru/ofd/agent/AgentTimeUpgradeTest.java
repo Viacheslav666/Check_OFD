@@ -62,7 +62,7 @@ class AgentTimeUpgradeTest {
         assertThat(stored.receipt().getDocDateTime()).isEqualTo("2026-12-07T12:29:00+04:00");
         assertThat(stored.receipt().getCDateUtc()).isEqualTo("2026-12-07T11:30:00+03:00");
         assertThat(stored.ofdLagSeconds()).isEqualTo(60L);
-        assertThat(stored.agentVersion()).isEqualTo(OfdTime.ZONED_AGENT_VERSION);
+        assertThat(stored.agentVersion()).isEqualTo(ru.ofd.agent.collect.CollectorService.VERSION);
         assertThat(stored.timeModel()).isEqualTo(OfdTime.TIME_MODEL);
         Instant column = jdbc.queryForObject("SELECT doc_date_time FROM agent_receipt WHERE raw_id = ?",
                 (rs, i) -> rs.getObject(1, OffsetDateTime.class).toInstant(), "raw-legacy");

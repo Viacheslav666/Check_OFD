@@ -12,7 +12,9 @@ import ru.ofd.agent.collect.CollectorService;
 import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentApi;
 import ru.ofd.marking.contract.OfdTime;
+import ru.ofd.marking.contract.AgentFnsErrorDto;
 import ru.ofd.marking.contract.AgentKktDto;
+import ru.ofd.marking.contract.FnsErrorPageDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.AgentStatusDto;
 import ru.ofd.marking.contract.CollectResultDto;
@@ -71,6 +73,18 @@ public class AgentController {
         List<AgentReceiptDto> page = hasMore ? rows.subList(0, size) : rows;
         long next = page.isEmpty() ? Math.max(0, after) : page.get(page.size() - 1).seq();
         return new ReceiptPageDto(store.instanceId(), page, next, hasMore, maxSeq);
+    }
+
+    @GetMapping(AgentApi.FNS_ERRORS)
+    public FnsErrorPageDto fnsErrors(@RequestParam(defaultValue = "0") long after,
+                                     @RequestParam(defaultValue = "" + AgentApi.DEFAULT_PAGE_SIZE) int limit) {
+        int size = Math.max(1, Math.min(limit, AgentApi.MAX_PAGE_SIZE));
+        long maxSeq = store.maxFnsErrorSeq();
+        List<AgentFnsErrorDto> rows = store.fnsErrorsAfter(Math.max(0, after), size + 1);
+        boolean hasMore = rows.size() > size;
+        List<AgentFnsErrorDto> page = hasMore ? rows.subList(0, size) : rows;
+        long next = page.isEmpty() ? Math.max(0, after) : page.get(page.size() - 1).seq();
+        return new FnsErrorPageDto(store.instanceId(), page, next, hasMore, maxSeq);
     }
 
     @PostMapping(AgentApi.COLLECT)
