@@ -30,7 +30,7 @@ public final class RegistrationBuilder {
     private RegistrationBuilder() {
     }
 
-    public static final String UI_VERSION = OfdTime.ZONED_AGENT_VERSION;
+    public static final String UI_VERSION = "2.5.0";
 
     /**
      * @param names ИНН → название (из локального API агента или из проверки ключа); может быть пустым

@@ -16,6 +16,7 @@ import ru.ofd.marking.contract.AgentApi;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentStatusDto;
 import ru.ofd.marking.contract.CollectResultDto;
+import ru.ofd.marking.contract.FnsErrorPageDto;
 import ru.ofd.marking.contract.ReceiptPageDto;
 import ru.ofd.marking.domain.entity.Agent;
 
@@ -50,6 +51,10 @@ public class AgentHttpClient {
 
     public ReceiptPageDto receipts(Agent a, long after, int limit) {
         return call(a, "GET", AgentApi.RECEIPTS + "?after=" + after + "&limit=" + limit, ReceiptPageDto.class);
+    }
+
+    public FnsErrorPageDto fnsErrors(Agent a, long after, int limit) {
+        return call(a, "GET", AgentApi.FNS_ERRORS + "?after=" + after + "&limit=" + limit, FnsErrorPageDto.class);
     }
 
     public CollectResultDto collect(Agent a) {

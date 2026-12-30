@@ -20,6 +20,8 @@ public final class AgentApi {
     public static final String KKTS = BASE + "/kkts";
     /** GET ?after=&lt;seq&gt;&amp;limit=&lt;n&gt; — инкрементальная выдача чеков ({@link ReceiptPageDto}). */
     public static final String RECEIPTS = BASE + "/receipts";
+    /** GET ?after=&lt;seq&gt;&amp;limit=&lt;n&gt; — инкрементальная выдача ошибок ФНС ({@link FnsErrorPageDto}). */
+    public static final String FNS_ERRORS = BASE + "/fns-errors";
     /** POST — запустить сбор из ОФД вне расписания ({@link CollectResultDto}). */
     public static final String COLLECT = BASE + "/collect";
 

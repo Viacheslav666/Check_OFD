@@ -2,11 +2,15 @@ package ru.ofd.agent.collect;
 
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -28,8 +32,11 @@ import ru.ofd.agent.store.AgentStore;
 import ru.ofd.marking.contract.AgentStatusDto;
 import ru.ofd.marking.contract.OfdLag;
 import ru.ofd.marking.contract.OfdTime;
+import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
+import ru.ofd.marking.ofd.dto.OfdKktErrorSummaryDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
+import ru.ofd.marking.ofd.dto.OfdReceiptErrorDto;
 
 /**
  * Сбор чеков из ОФД.ру: по каждой организации (ИНН) — список ККТ, по каждой ККТ — окна не длиннее
@@ -45,7 +52,7 @@ import ru.ofd.marking.ofd.dto.OfdReceiptDto;
 public class CollectorService {
 
     private static final Logger log = LoggerFactory.getLogger(CollectorService.class);
-    public static final String VERSION = OfdTime.ZONED_AGENT_VERSION;
+    public static final String VERSION = "2.5.0";
     public static final String STATUS_IDLE = "IDLE";
     public static final String STATUS_RUNNING = "RUNNING";
     public static final String STATUS_SUCCESS = "SUCCESS";
@@ -239,6 +246,8 @@ public class CollectorService {
         }
         if (!flags.stop && stillOwner(id)) {
             orgNames.lookupMissing(kktsByInn);
+            if (stopped(id, flags)) return inserted;
+            collectFnsErrors(id, kktsByInn, now, flags);
             if (stopped(id, flags)) return inserted;
             int purged = store.purgeOlderThan(now.minus(agentProps.getRetentionDays(), ChronoUnit.DAYS));
             if (purged > 0) {
@@ -438,5 +447,137 @@ public class CollectorService {
         private boolean network;
         private boolean aborted;
         private boolean stop;
+    }
+
+    /**
+     * Сбор ошибок ФНС за период (разделы 5.1 и 5.2 API ОФД.ру).
+     * Работает суточными окнами (лимит API ОФД — не более 24 ч); ошибки сбора логируются,
+     * но не срывают основной сбор чеков.
+     */
+    private void collectFnsErrors(long id, Map<String, List<OfdKktDto>> kktsByInn, Instant now, Flags flags) {
+        Map<String, String> innByRnm = new HashMap<>();
+        Map<String, OfdKktDto> kktByRnm = new HashMap<>();
+        for (Map.Entry<String, List<OfdKktDto>> e : kktsByInn.entrySet()) {
+            for (OfdKktDto k : e.getValue()) {
+                if (k.getKktRegId() != null && !k.getKktRegId().isBlank()) {
+                    String rnm = k.getKktRegId().trim();
+                    innByRnm.put(rnm, e.getKey());
+                    kktByRnm.put(rnm, k);
+                }
+            }
+        }
+        for (AgentKktDto stored : store.kkts()) {
+            if (stored.kkt() != null && stored.kkt().getKktRegId() != null) {
+                String rnm = stored.kkt().getKktRegId().trim();
+                innByRnm.putIfAbsent(rnm, stored.inn());
+                kktByRnm.putIfAbsent(rnm, stored.kkt());
+            }
+        }
+        String fallbackInn = ofdProps.getInns().isEmpty() ? "" : ofdProps.getInns().get(0);
+        ZoneId zone = ofdProps.kktZone(fallbackInn.isEmpty() ? null : fallbackInn);
+
+        Instant lastChecked = store.lastFnsErrorCheckedTo();
+        LocalDate today = now.atZone(zone).toLocalDate();
+        LocalDate startDay;
+        if (lastChecked == null) {
+            startDay = today.minusDays(Math.max(1, ofdProps.getErrorBackfillDays()) - 1L);
+        } else {
+            Instant withOverlap = lastChecked.minus(ofdProps.getErrorOverlapHours(), ChronoUnit.HOURS);
+            LocalDate overlapDay = withOverlap.atZone(zone).toLocalDate();
+            startDay = overlapDay.isBefore(today) ? overlapDay : today;
+        }
+
+        int saved = 0;
+        for (LocalDate day = startDay; !day.isAfter(today); day = day.plusDays(1)) {
+            if (stopped(id, flags)) return;
+            Instant winFrom = day.atStartOfDay(zone).toInstant();
+            Instant dayEnd = day.plusDays(1).atStartOfDay(zone).minusSeconds(1).toInstant();
+            Instant winTo = dayEnd.isAfter(now) ? now : dayEnd;
+            if (!winTo.isAfter(winFrom)) {
+                winTo = winFrom.plusSeconds(1);
+            }
+            List<OfdKktErrorSummaryDto> summaries;
+            try {
+                summaries = ofd.kktsErrors(winFrom, winTo);
+            } catch (Exception e) {
+                log.warn("Ошибки ФНС ({}): не удалось опросить /kkts/errors: {}", day, e.getMessage());
+                return;
+            }
+            for (OfdKktErrorSummaryDto s : summaries) {
+                if (stopped(id, flags)) return;
+                if (s == null || s.getRegNumber() == null || s.getRegNumber().isBlank()) continue;
+                String rnm = s.getRegNumber().trim();
+                String inn = innByRnm.getOrDefault(rnm, fallbackInn);
+                OfdKktDto knownKkt = kktByRnm.get(rnm);
+                ZoneId kktZone = ofdProps.kktZone(inn.isEmpty() ? null : inn);
+                ZoneId cdateZone = ofdProps.cdateZone(inn.isEmpty() ? null : inn);
+                String zn = firstNonBlank(s.getZnNumber(), knownKkt == null ? null : knownKkt.getSerialNumber());
+                String defaultFn = knownKkt == null ? null : knownKkt.getFnNumber();
+                String address = firstNonBlank(s.getAddress(), knownKkt == null ? null : knownKkt.getFiscalAddress());
+
+                Set<String> detailedCodes = new HashSet<>();
+                try {
+                    List<OfdReceiptErrorDto> recs = ofd.receiptErrors(rnm, winFrom, winTo);
+                    for (OfdReceiptErrorDto rec : recs) {
+                        if (rec == null || rec.getErrors() == null) continue;
+                        String fn = firstNonBlank(rec.getFnNumber(), defaultFn);
+                        Long docNum = parseLongOrNull(rec.getDocNumber());
+                        Instant docDt = OfdTime.parse(rec.getDocDate(), kktZone);
+                        Instant ofdDt = OfdTime.parse(rec.getOfdDate(), cdateZone);
+                        for (OfdReceiptErrorDto.ErrorItem err : rec.getErrors()) {
+                            if (err == null || err.getCode() == null || err.getCode().isBlank()) continue;
+                            String code = err.getCode().trim();
+                            detailedCodes.add(code);
+                            String dedupKey = "R:" + rnm + ":" + (fn == null ? "" : fn) + ":"
+                                    + (docNum == null ? (rec.getDocDate() == null ? "" : rec.getDocDate()) : docNum)
+                                    + ":" + code;
+                            if (store.saveFnsError(dedupKey, inn, rnm, zn, fn, docNum, docDt, ofdDt,
+                                    code, err.getName(), err.getDescription(), err.getSolution(), 1, address)) {
+                                saved++;
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("Ошибки ФНС (ККТ {}, {}): не удалось получить детали чеков: {}", rnm, day, e.getMessage());
+                }
+
+                // Если /receipts/errors не вернул чеки за этот день (например, чек пробит раньше, а ошибка ФНС пришла сегодня) —
+                // сохраняем сводную запись из /kkts/errors, чтобы ошибка не потерялась.
+                if (s.getErrors() != null) {
+                    Instant fallbackDt = OfdTime.parse(s.getLastReceiptDate(), kktZone);
+                    if (fallbackDt == null) fallbackDt = winTo;
+                    for (OfdKktErrorSummaryDto.ErrorCount ec : s.getErrors()) {
+                        if (ec == null || ec.getCode() == null || ec.getCode().isBlank() || ec.getCount() <= 0) continue;
+                        String code = ec.getCode().trim();
+                        if (detailedCodes.contains(code)) continue;
+                        String desc = (s.getLastError() != null && code.equals(s.getLastError().getCode()))
+                                ? s.getLastError().getDescription() : null;
+                        String dedupKey = "K:" + rnm + ":" + day + ":" + code;
+                        if (store.saveFnsError(dedupKey, inn, rnm, zn, defaultFn, null, fallbackDt, winTo,
+                                code, desc, desc, null, ec.getCount(), address)) {
+                            saved++;
+                        }
+                    }
+                }
+            }
+            store.saveFnsErrorCheckedTo(winTo);
+        }
+        if (saved > 0) {
+            log.info("Сбор ошибок ФНС: сохранено/обновлено {} записей", saved);
+        }
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) return a.trim();
+        return b == null || b.isBlank() ? null : b.trim();
+    }
+
+    private static Long parseLongOrNull(String s) {
+        if (s == null || s.isBlank()) return null;
+        try {
+            return Long.parseLong(s.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

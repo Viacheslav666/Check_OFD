@@ -19,10 +19,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import ru.ofd.marking.config.CentralProperties;
+import org.springframework.beans.factory.annotation.Autowired;
+import ru.ofd.marking.contract.AgentFnsErrorDto;
 import ru.ofd.marking.contract.AgentKktDto;
 import ru.ofd.marking.contract.AgentReceiptDto;
 import ru.ofd.marking.contract.AgentStatusDto;
+import ru.ofd.marking.contract.FnsErrorPageDto;
 import ru.ofd.marking.contract.ReceiptPageDto;
+import ru.ofd.marking.service.FnsErrorService;
 import ru.ofd.marking.domain.entity.Agent;
 import ru.ofd.marking.domain.entity.Kkt;
 import ru.ofd.marking.domain.repo.AgentRepository;
@@ -49,6 +53,7 @@ public class AgentSyncService {
     private final TransactionTemplate tx;
     private final ObjectMapper mapper;
     private final OrgNameRegistry orgNames;
+    private final FnsErrorService fnsErrorService;
     private final ExecutorService pool;
     /** Запись в БД — последовательно, чтобы параллельные агенты не создавали одну ТТ/чек дважды. */
     private final Object writeLock = new Object();
@@ -60,7 +65,15 @@ public class AgentSyncService {
     public AgentSyncService(AgentRepository agentRepository, AgentHttpClient client, TradePointService tradePointService,
                             ReceiptIngestService ingestService, CentralProperties props, TransactionTemplate tx,
                             ObjectMapper mapper, OrgNameRegistry orgNames) {
+        this(agentRepository, client, tradePointService, ingestService, props, tx, mapper, orgNames, null);
+    }
+
+    @Autowired
+    public AgentSyncService(AgentRepository agentRepository, AgentHttpClient client, TradePointService tradePointService,
+                            ReceiptIngestService ingestService, CentralProperties props, TransactionTemplate tx,
+                            ObjectMapper mapper, OrgNameRegistry orgNames, FnsErrorService fnsErrorService) {
         this.orgNames = orgNames;
+        this.fnsErrorService = fnsErrorService;
         this.agentRepository = agentRepository;
         this.client = client;
         this.tradePointService = tradePointService;
@@ -195,6 +208,9 @@ public class AgentSyncService {
                 }
                 x.setAgentInstanceId(st.instanceId());
                 x.setLastCursor(startCursor);
+                if (startCursor == 0) {
+                    x.setLastFnsErrorSeq(0);
+                }
                 x.setLastStatusJson(json(st));
                 x.setLastPollAt(started);
             });
@@ -243,6 +259,8 @@ public class AgentSyncService {
                 });
             } while (page.hasMore() && !page.items().isEmpty());
 
+            syncFnsErrors(a, kktByRnm, reset);
+
             update(agentId, x -> {
                 x.setLastSuccessAt(Instant.now());
                 x.setLastError(null);
@@ -273,9 +291,55 @@ public class AgentSyncService {
         });
     }
 
+    private void syncFnsErrors(Agent a, Map<String, Kkt> kktByRnm, boolean reset) {
+        if (fnsErrorService == null) {
+            return;
+        }
+        long errCursor = reset ? 0 : a.getLastFnsErrorSeq();
+        int pageSize = Math.min(props.getPageSize(), 1000);
+        try {
+            FnsErrorPageDto errPage;
+            do {
+                errPage = client.fnsErrors(a, errCursor, pageSize);
+                if (errPage == null || errPage.items() == null) {
+                    break;
+                }
+                if (errPage.maxSeq() < errCursor && errCursor > 0) {
+                    errCursor = 0;
+                    errPage = client.fnsErrors(a, 0, pageSize);
+                }
+                synchronized (writeLock) {
+                    for (AgentFnsErrorDto dto : errPage.items()) {
+                        if (dto == null || dto.kktRegNumber() == null) continue;
+                        Kkt kkt = kktByRnm.get(dto.kktRegNumber());
+                        if (kkt == null) {
+                            kkt = tradePointService.findKkt(dto.kktRegNumber()).orElse(null);
+                        }
+                        fnsErrorService.ingest(dto, kkt, a.getId());
+                    }
+                }
+                if (errPage.nextCursor() > errCursor) {
+                    errCursor = errPage.nextCursor();
+                }
+                final long nextErrCursor = errCursor;
+                update(a.getId(), x -> x.setLastFnsErrorSeq(nextErrCursor));
+            } while (errPage.hasMore() && !errPage.items().isEmpty());
+        } catch (AgentHttpClient.AgentCallException e) {
+            if (e.getHttpStatus() == 404 || e.getHttpStatus() == 405) {
+                log.debug("Агент {}: эндпоинт ошибок ФНС недоступен (HTTP {}) — старая версия агента, пропускаем",
+                        a.getName(), e.getHttpStatus());
+            } else {
+                log.warn("Агент {}: не удалось получить ошибки ФНС: {}", a.getName(), e.getMessage());
+            }
+        } catch (Exception e) {
+            log.warn("Агент {}: ошибка синхронизации ошибок ФНС: {}", a.getName(), e.getMessage());
+        }
+    }
+
     public void resetCursor(Long agentId) {
         update(agentId, x -> {
             x.setLastCursor(0);
+            x.setLastFnsErrorSeq(0);
             x.setAgentInstanceId(null);
         });
     }

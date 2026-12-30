@@ -27,7 +27,9 @@ import org.springframework.stereotype.Component;
 import ru.ofd.agent.config.OfdProperties;
 import ru.ofd.marking.ofd.dto.OfdEnvelope;
 import ru.ofd.marking.ofd.dto.OfdKktDto;
+import ru.ofd.marking.ofd.dto.OfdKktErrorSummaryDto;
 import ru.ofd.marking.ofd.dto.OfdReceiptDto;
+import ru.ofd.marking.ofd.dto.OfdReceiptErrorDto;
 
 @Component
 @ConditionalOnProperty(name = "ofd.mode", havingValue = "live")
@@ -88,6 +90,30 @@ public class RateLimitedHttpOfdClient implements OfdApiClient {
         if (data != null && threshold > 0 && data.size() > threshold) {
             log.warn("ККТ {}: receipts-info вернул {} чеков — возможна обрезка (порог {})", rnm, data.size(), threshold);
         }
+        return data == null ? List.of() : data;
+    }
+
+    @Override
+    public List<OfdKktErrorSummaryDto> kktsErrors(Instant from, Instant to) {
+        throttle();
+        ZoneId zone = props.kktZone(null);
+        String url = props.getBaseUrl() + "/api/integration/v2/kkts/errors"
+                + "?DateFrom=" + enc(OfdTime.formatQuery(from, zone))
+                + "&DateTo=" + enc(OfdTime.formatQuery(to, zone))
+                + "&AuthToken=" + enc(props.getApiKey());
+        List<OfdKktErrorSummaryDto> data = get(url, new TypeReference<OfdEnvelope<List<OfdKktErrorSummaryDto>>>() {});
+        return data == null ? List.of() : data;
+    }
+
+    @Override
+    public List<OfdReceiptErrorDto> receiptErrors(String rnm, Instant from, Instant to) {
+        throttle();
+        ZoneId zone = props.kktZone(null);
+        String url = props.getBaseUrl() + "/api/integration/v2/kkt/" + enc(rnm) + "/receipts/errors"
+                + "?DateFrom=" + enc(OfdTime.formatQuery(from, zone))
+                + "&DateTo=" + enc(OfdTime.formatQuery(to, zone))
+                + "&AuthToken=" + enc(props.getApiKey());
+        List<OfdReceiptErrorDto> data = get(url, new TypeReference<OfdEnvelope<List<OfdReceiptErrorDto>>>() {});
         return data == null ? List.of() : data;
     }
 

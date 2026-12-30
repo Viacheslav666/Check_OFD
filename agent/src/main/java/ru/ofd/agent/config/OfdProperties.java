@@ -76,6 +76,16 @@ public class OfdProperties {
         return byInn.get(inn.trim());
     }
 
+    /** Сколько дней назад загружать ошибки ФНС при первом запуске агента. */
+    private volatile int errorBackfillDays = 7;
+    /** Перекрытие при инкрементальной проверке ошибок ФНС (часов). */
+    private volatile int errorOverlapHours = 2;
+
+    public int getErrorBackfillDays() { return errorBackfillDays; }
+    public void setErrorBackfillDays(int errorBackfillDays) { this.errorBackfillDays = Math.max(1, errorBackfillDays); }
+    public int getErrorOverlapHours() { return errorOverlapHours; }
+    public void setErrorOverlapHours(int errorOverlapHours) { this.errorOverlapHours = Math.max(0, errorOverlapHours); }
+
     public String getKktZone() { return kktZone; }
     public void setKktZone(String kktZone) { this.kktZone = kktZone; }
     public String getCdateZone() { return cdateZone; }
